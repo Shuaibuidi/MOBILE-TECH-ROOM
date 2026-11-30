@@ -2071,6 +2071,8 @@ body.support-fullscreen-mode .support-chat-messages{min-height:0!important;}
 <footer id="appFooter">Mobile Tech Room · Learn mobile technology skills</footer>
 
 <script type="module">
+import { App } from "@capacitor/app";
+
 import {initializeApp} from
 "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
 
@@ -3440,6 +3442,26 @@ document.addEventListener("submit",async event=>{
   }catch(error){appMessage(error.message||"Could not send your message.","error");}
   finally{if(sendButton){sendButton.disabled=false;sendButton.textContent="➤";}}
 });
+
+
+// Native Android back navigation: keep users inside the learning app instead of
+// letting the WebView close while a quiz or another app section is open.
+if(window.Capacitor?.isNativePlatform?.()){
+  App.addListener("backButton",async()=>{
+    const mediaViewer=document.getElementById("lessonMediaViewer");
+    if(mediaViewer){mediaViewer.remove();return;}
+    if(document.body.classList.contains("support-fullscreen-mode")){
+      await showTab(supportReturnTab||"dashboard");return;
+    }
+    if(currentTab==="quizzes"&&(page.querySelector("#studentQuizForm")||page.querySelector("#backToQuizzes"))){
+      await renderQuizzes();return;
+    }
+    if(currentTab!=="dashboard"){
+      await showTab("dashboard");return;
+    }
+    try{await App.minimizeApp();}catch(error){console.warn("Could not minimize Mobile Tech Room:",error);}
+  }).catch(error=>console.warn("Android back navigation could not be registered:",error));
+}
 
 async function showTab(tab){
 if(tab==="support"&&currentTab!=="support")supportReturnTab=currentTab;
