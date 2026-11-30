@@ -76,7 +76,20 @@ jobs:
           {
             "appId": "mw.siatech.mobiletechroom",
             "appName": "Mobile Tech Room",
-            "webDir": "www"
+            "webDir": "www",
+            "server": {
+              "hostname": "localhost",
+              "androidScheme": "https",
+              "allowNavigation": [
+                "shuaibuidi.github.io",
+                "api.paychangu.com",
+                "*.paychangu.com",
+                "starter-function-52z5.sgp.appwrite.run",
+                "starter-function-9cke.sgp.appwrite.run",
+                "*.firebaseapp.com",
+                "*.googleapis.com"
+              ]
+            }
           }
           JSON
           npx cap add android
