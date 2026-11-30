@@ -46,7 +46,7 @@ jobs:
       - name: Install Capacitor, native printer and build tools
         run: |
           npm init -y
-          npm install @capacitor/core@7 @capacitor/android@7 @capgo/capacitor-printer@7 esbuild@0.25
+          npm install @capacitor/core@7 @capacitor/android@7 @capacitor/app@7 @capgo/capacitor-printer@7 esbuild@0.25
           npm install --save-dev @capacitor/cli@7 @capacitor/assets
 
       - name: Prepare app and bundle native printer

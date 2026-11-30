@@ -1,0 +1,138 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc(uid) {
+      return get(/databases/$(database)/documents/users/$(uid));
+    }
+
+    function approvedUser() {
+      return signedIn()
+        && userDoc(request.auth.uid).exists()
+        && userDoc(request.auth.uid).data.status == "approved";
+    }
+
+    function adminUser() {
+      return approvedUser() && userDoc(request.auth.uid).data.role == "admin";
+    }
+
+    function instructorUser() {
+      return approvedUser() && userDoc(request.auth.uid).data.role == "instructor";
+    }
+
+    function ownsCourse(courseId) {
+      return instructorUser()
+        && get(/databases/$(database)/documents/courses/$(courseId)).data.createdBy == request.auth.uid;
+    }
+
+    function studentCanReadCourse(courseId) {
+      let course = get(/databases/$(database)/documents/courses/$(courseId));
+      return approvedUser()
+        && userDoc(request.auth.uid).data.role == "student"
+        && course.exists()
+        && course.data.status == "published"
+        && (
+          course.data.accessType != "paid"
+          || (
+            exists(/databases/$(database)/documents/users/$(request.auth.uid)/enrollments/$(courseId))
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)/enrollments/$(courseId)).data.status == "active"
+          )
+        );
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || adminUser());
+      allow list: if adminUser();
+
+      // New public registrations can only create their own pending student profile.
+      allow create: if (signedIn()
+          && request.auth.uid == uid
+          && request.resource.data.role == "student"
+          && request.resource.data.status == "pending")
+        || adminUser();
+
+      // Students can update only their own basic profile fields. Role/status and
+      // administrative fields remain controlled by the administrator.
+      allow update: if adminUser()
+        || (signedIn()
+          && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(["fullName", "phone", "email", "preferredLanguage", "updatedAt"]));
+
+      allow delete: if adminUser();
+
+      match /enrollments/{courseId} {
+        allow read: if signedIn() && (request.auth.uid == uid || adminUser());
+        allow write: if adminUser();
+      }
+
+      match /courseProgress/{courseId} {
+        allow read: if signedIn() && (request.auth.uid == uid || adminUser());
+        // Progress is written only by the authenticated Appwrite server function.
+        allow write: if false;
+      }
+
+      match /supportState/{stateId} {
+        allow read, create, update: if signedIn() && (request.auth.uid == uid || adminUser());
+        allow delete: if adminUser();
+      }
+    }
+
+    match /courses/{courseId} {
+      allow read: if adminUser()
+        || (instructorUser() && resource.data.createdBy == request.auth.uid)
+        || (approvedUser()
+          && userDoc(request.auth.uid).data.role == "student"
+          && resource.data.status == "published");
+
+      allow create: if adminUser()
+        || (instructorUser() && request.resource.data.createdBy == request.auth.uid);
+      allow update: if adminUser()
+        || (ownsCourse(courseId)
+          && request.resource.data.createdBy == resource.data.createdBy);
+      allow delete: if adminUser();
+
+      match /lessons/{lessonId} {
+        allow read: if adminUser() || ownsCourse(courseId) || studentCanReadCourse(courseId);
+        allow create, update, delete: if adminUser() || ownsCourse(courseId);
+      }
+
+      match /supportQuestions/{questionId} {
+        allow read: if adminUser() || ownsCourse(courseId) || studentCanReadCourse(courseId);
+        allow create: if approvedUser()
+          && userDoc(request.auth.uid).data.role == "student"
+          && studentCanReadCourse(courseId);
+        allow update, delete: if adminUser() || ownsCourse(courseId);
+      }
+    }
+
+    // Quiz records, attempts and notifications are accessed through trusted
+    // Appwrite functions using the Firebase Admin SDK, not directly by clients.
+    match /quizzes/{quizId} {
+      allow read, write: if false;
+    }
+    match /quizAttempts/{attemptId} {
+      allow read, write: if false;
+    }
+
+    match /supportMessages/{messageId} {
+      allow read: if approvedUser();
+      allow create: if approvedUser()
+        && request.resource.data.senderId == request.auth.uid
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 2000
+        && request.resource.data.role == userDoc(request.auth.uid).data.role;
+      allow update: if false;
+      allow delete: if adminUser()
+        || (approvedUser() && resource.data.senderId == request.auth.uid);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
