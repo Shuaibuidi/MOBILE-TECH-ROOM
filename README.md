@@ -6,7 +6,7 @@ Mobile Tech Room is a standalone learning and repair-training application. Its a
 
 ## Independent services
 
-- **Firebase Authentication and Firestore:** Firebase project `mobile-tech-room` is configured in the web app. Student and staff accounts, course records, lesson records, enrolments and progress belong to this project.
+- **Firebase Authentication and Firestore:** Firebase project `mobile-tech-room` is configured in the web app. Student and staff accounts, course records, lesson records and enrolments belong to this project. The `firestore.rules` file contains the client access policy for student course and lesson reads. Course progress is read and written through the authenticated Appwrite function.
 - **Appwrite lesson media:** the `secure-lesson-upload` Appwrite Function authenticates Firebase ID tokens, checks approved staff/course permissions, stores lesson files privately and streams files only after course-access checks.
 - **PayChangu:** the `paychangu-payments` Appwrite Function creates course payments and verifies signed webhooks against PayChangu before granting course enrolment.
 - **Android:** Capacitor packages the same web application as the Android app.
@@ -44,4 +44,4 @@ Never put service-account JSON, PayChangu secrets or Appwrite API keys in the br
 - Appwrite payment function source: `appwrite-functions/paychangu-payments/src/main.js`
 - Android APK build workflow: `.github/workflows/build-apk.yml`
 
-The deployed Firebase Security Rules, Appwrite function variables and Appwrite bucket permissions must also be checked in their respective consoles; they are not stored in this repository, so a source review alone cannot certify those live settings.
+The Firestore rules in this repository must be deployed to the `mobile-tech-room` Firebase project (`firebase deploy --only firestore:rules --project mobile-tech-room`) before student reads will work. The deployed Appwrite function variables and Appwrite bucket permissions must also be checked in their respective consoles; a source review alone cannot certify those live settings.
