@@ -42,6 +42,6 @@ Never put service-account JSON, PayChangu secrets or Appwrite API keys in the br
 - Web app source: `index.html`
 - Appwrite lesson function source: `appwrite-functions/secure-lesson-upload/src/main.js`
 - Appwrite payment function source: `appwrite-functions/paychangu-payments/src/main.js`
-- Android build workflows: `.github/workflows/build-apk.yml` and `.github/workflows/build-android.yml`
+- Android APK build workflow: `.github/workflows/build-apk.yml`
 
 The deployed Firebase Security Rules, Appwrite function variables and Appwrite bucket permissions must also be checked in their respective consoles; they are not stored in this repository, so a source review alone cannot certify those live settings.
