@@ -293,10 +293,15 @@ async function handleMedia({ req, res, log, error }) {
     if (user.role === "instructor" && course.createdBy !== decoded.uid) {
       return json(res, { success: false, error: "Instructors can access files only in their own courses." }, 403);
     }
-    if (user.role === "student" && course.accessType === "paid") {
-      const enrollment = await db.collection("users").doc(decoded.uid).collection("enrollments").doc(courseId).get();
-      if (!enrollment.exists || enrollment.data()?.status !== "active") {
-        return json(res, { success: false, error: "This is a paid course. You do not currently have access." }, 403);
+    if (user.role === "student") {
+      if (course.status !== "published") {
+        return json(res, { success: false, error: "This course is not currently published." }, 403);
+      }
+      if (course.accessType === "paid") {
+        const enrollment = await db.collection("users").doc(decoded.uid).collection("enrollments").doc(courseId).get();
+        if (!enrollment.exists || enrollment.data()?.status !== "active") {
+          return json(res, { success: false, error: "This is a paid course. You do not currently have access." }, 403);
+        }
       }
     }
 
