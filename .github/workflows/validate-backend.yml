@@ -1,0 +1,42 @@
+name: Validate Mobile Tech Room backend
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "appwrite-functions/secure-lesson-upload/**"
+      - ".github/workflows/validate-backend.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "appwrite-functions/secure-lesson-upload/**"
+      - ".github/workflows/validate-backend.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-lesson-function:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Check JavaScript syntax
+        working-directory: appwrite-functions/secure-lesson-upload
+        run: node --check src/main.js
+
+      - name: Verify Smart Business integration is absent
+        run: |
+          if grep -Eni "SIA_BUSINESS|SIA BUSINESS|sia-business|sia-admin-sso|sia-sync-stock|sia-confirm-order" appwrite-functions/secure-lesson-upload/src/main.js; then
+            echo "Unexpected Smart Business integration reference remains."
+            exit 1
+          fi
