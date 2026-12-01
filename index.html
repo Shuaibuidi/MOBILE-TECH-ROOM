@@ -2200,114 +2200,6 @@ function downloadCertificate(b){
  w.document.open();w.document.write(a+safe(name)+z+safe(course)+end);w.document.close();
 }
 
-async function loadHtmlToPdfLibrary(){
-  if(window.html2pdf)return window.html2pdf;
-  if(window.__mtrHtml2PdfLoading)return window.__mtrHtml2PdfLoading;
-  window.__mtrHtml2PdfLoading=new Promise((resolve,reject)=>{
-    const script=document.createElement("script");script.src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js";script.async=true;
-    script.onload=()=>window.html2pdf?resolve(window.html2pdf):reject(new Error("Document renderer did not initialise."));
-    script.onerror=()=>reject(new Error("Document renderer could not load. Check your internet connection."));
-    document.head.append(script);
-  });
-  try{return await window.__mtrHtml2PdfLoading;}catch(error){window.__mtrHtml2PdfLoading=null;throw error;}
-}
-async function openWrittenLesson(lesson){
-  document.getElementById("lessonMediaViewer")?.remove();
-  const viewer=document.createElement("div");
-  viewer.id="lessonMediaViewer";
-  viewer.className="media-lightbox lesson-document-viewer";
-  viewer.style.cssText="position:fixed;inset:0;z-index:10000;background:rgba(7,18,35,.92);display:flex;justify-content:center;align-items:stretch;padding:0;overflow:hidden";
-  const inner=document.createElement("div");
-  inner.className="media-lightbox-inner lesson-document-inner";
-  inner.style.cssText="position:relative;width:100%;max-width:900px;height:100%;overflow-y:auto;overflow-x:hidden;background:#edf1f7;padding:62px 10px 30px;box-sizing:border-box;-webkit-overflow-scrolling:touch";
-  const close=document.createElement("button");
-  close.type="button";
-  close.className="media-lightbox-close";
-  close.textContent="✕ Close";
-  close.style.cssText="position:fixed;z-index:3;top:10px;right:12px;background:#102744;color:#fff;border:1px solid #31516f;border-radius:9px;padding:11px 16px;font-size:14px;box-shadow:0 4px 14px #0003";
-  close.addEventListener("click",()=>viewer.remove());
-
-  const paper=document.createElement("article");
-  paper.className="lesson-pdf-source lesson-reading-paper";
-  paper.style.cssText="box-sizing:border-box;width:100%;max-width:794px;min-height:100%;margin:0 auto;background:#fff;color:#263244;padding:clamp(18px,4.5vw,42px);box-shadow:0 3px 18px rgba(20,40,70,.14);font-family:Arial,sans-serif;font-size:15px;line-height:1.68;overflow-wrap:anywhere";
-
-  const style=document.createElement("style");
-  style.textContent=`
-    #lessonMediaViewer .lesson-reading-paper *{max-width:100%;box-sizing:border-box}
-    #lessonMediaViewer .lesson-reading-paper .lesson-reading-banner{border-top:5px solid #102b4b;border-bottom:2px solid #1686b5;background:#f0f8fc;padding:15px 16px 13px;margin:0 0 22px}
-    #lessonMediaViewer .lesson-reading-paper .lesson-reading-kicker{font-size:10px;line-height:1.5;letter-spacing:1px;text-transform:uppercase;font-weight:800;color:#1680a8;margin:0 0 7px}
-    #lessonMediaViewer .lesson-reading-paper .lesson-reading-banner h1{font-size:clamp(22px,4.8vw,30px);line-height:1.2;color:#172d49;margin:0 0 7px}
-    #lessonMediaViewer .lesson-reading-paper .lesson-reading-subtitle{font-size:12px;color:#596579;margin:0}
-    #lessonMediaViewer .lesson-reading-paper .lesson-reading-meta{border-left:4px solid #173653;background:#f8fafc;border-top:1px solid #d5dce5;border-right:1px solid #d5dce5;border-bottom:1px solid #d5dce5;padding:10px 13px;margin:18px 0 22px}
-    #lessonMediaViewer .lesson-reading-paper .lesson-reading-meta strong{display:block;color:#1680a8;font-size:10px;letter-spacing:.7px;text-transform:uppercase;margin-bottom:4px}
-    #lessonMediaViewer .lesson-reading-paper .lesson-reading-meta span{font-size:14px;font-weight:700;color:#263b56}
-    #lessonMediaViewer .lesson-reading-paper .lesson-reading-intro{font-size:13px;color:#39465a;line-height:1.7;margin:0 0 20px}
-    #lessonMediaViewer .lesson-reading-paper .lesson-reading-outcomes{background:#f1f7fb;border-left:4px solid #1686b5;padding:13px 15px;margin:0 0 22px;color:#263244}
-    #lessonMediaViewer .lesson-reading-paper .lesson-reading-outcomes h2{font-size:16px;color:#173653;margin:0 0 8px}
-    #lessonMediaViewer .lesson-reading-paper .lesson-reading-content{font-size:14px;line-height:1.72;color:#263244}
-    #lessonMediaViewer .lesson-reading-paper .lesson-reading-content h1{font-size:23px;color:#173653;border-bottom:2px solid #1686b5;padding-bottom:8px;margin:24px 0 12px}
-    #lessonMediaViewer .lesson-reading-paper .lesson-reading-content h2{font-size:18px;color:#176b91;border-bottom:1px solid #c4dce8;padding-bottom:5px;margin:22px 0 10px}
-    #lessonMediaViewer .lesson-reading-paper .lesson-reading-content h3{font-size:16px;color:#315b85;margin:18px 0 8px}
-    #lessonMediaViewer .lesson-reading-paper p{margin:9px 0 13px}
-    #lessonMediaViewer .lesson-reading-paper ul,#lessonMediaViewer .lesson-reading-paper ol{padding-left:23px;margin:10px 0 15px}
-    #lessonMediaViewer .lesson-reading-paper li{padding-left:2px;margin:0 0 7px}
-    #lessonMediaViewer .lesson-reading-paper blockquote{border-left:4px solid #1686b5;background:#f1f7fb;padding:10px 14px;margin:14px 0;color:#34445a}
-    #lessonMediaViewer .lesson-reading-paper img{height:auto;max-width:100%;object-fit:contain}
-    #lessonMediaViewer .lesson-reading-paper table{width:100%;border-collapse:collapse;display:block;overflow-x:auto;margin:14px 0;font-size:12px}
-    #lessonMediaViewer .lesson-reading-paper th{background:#153453;color:#fff;font-weight:700}
-    #lessonMediaViewer .lesson-reading-paper td,#lessonMediaViewer .lesson-reading-paper th{border:1px solid #cbd5e1;padding:8px;text-align:left;vertical-align:top}
-    #lessonMediaViewer .lesson-reading-paper tr:nth-child(even) td{background:#f5f8fb}
-    #lessonMediaViewer .lesson-reading-paper a{color:#175ac6;text-decoration:underline;overflow-wrap:anywhere}
-    @media(min-width:700px){#lessonMediaViewer .lesson-reading-paper{padding:42px 52px!important;font-size:15px!important}#lessonMediaViewer .lesson-reading-content{font-size:14px}}
-    @media print{#lessonMediaViewer .lesson-reading-paper{box-shadow:none!important;margin:0!important}}
-  `;
-
-  const banner=document.createElement("header");
-  banner.className="lesson-reading-banner";
-  const kicker=document.createElement("p");
-  kicker.className="lesson-reading-kicker";
-  kicker.textContent="Mobile Tech Room • Learning Notes";
-  const heading=document.createElement("h1");
-  heading.textContent=lesson.title||"Written lesson";
-  const subtitle=document.createElement("p");
-  subtitle.className="lesson-reading-subtitle";
-  subtitle.textContent=selectedCourse?.title||"Student learning material";
-  banner.append(kicker,heading,subtitle);
-  paper.append(banner);
-
-  const meta=document.createElement("div");
-  meta.className="lesson-reading-meta";
-  const metaLabel=document.createElement("strong");
-  metaLabel.textContent="Lesson information";
-  const metaValue=document.createElement("span");
-  const details=[];
-  if(lesson.lessonNumber)details.push("Lesson "+lesson.lessonNumber);
-  if(lesson.section)details.push("Section: "+lesson.section);
-  if(lesson.topic)details.push("Topic: "+lesson.topic);
-  metaValue.textContent=details.length?details.join("  •  "):"Written lesson";
-  meta.append(metaLabel,metaValue);
-  paper.append(meta);
-
-  if(lesson.learningOutcomes){
-    const outcomes=document.createElement("section");
-    outcomes.className="lesson-reading-outcomes";
-    const label=document.createElement("h2");
-    label.textContent="What you will learn";
-    const outcomeContent=document.createElement("div");
-    outcomeContent.innerHTML=formatLessonContent(lesson.learningOutcomes);
-    outcomes.append(label,outcomeContent);
-    paper.append(outcomes);
-  }
-  const content=document.createElement("section");
-  content.className="lesson-pdf-content lesson-reading-content";
-  content.innerHTML=formatLessonContent(lesson.content||"");
-  paper.append(content);
-
-  inner.append(close,style,paper);
-  viewer.append(inner);
-  document.body.append(viewer);
-}
- 
 async function loadPdfJsLibrary(){
   if(window.pdfjsLib)return window.pdfjsLib;
   if(window.__mtrPdfJsLoading)return window.__mtrPdfJsLoading;
@@ -2599,171 +2491,6 @@ function formatLessonContent(value){
   return clean(doc.body);
 }
 
-async function downloadLessonPdf(button){
-  const card=button.closest(".card");
-  if(!card)return;
-  const title=card.querySelector("h3")?.textContent||"Lesson";
-  const content=card.querySelector(".lesson-body")?.innerHTML||"";
-  const cleanTitle=title.replace(/^\d+\.\s*/,"");
-
-  const printHtml=`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>${safe(cleanTitle)} - Mobile Tech Room</title>
-<style>
-:root{--ink:#172b45;--teal:#087f78;--gold:#c47b32}*{box-sizing:border-box}
-html{background:#e8edf2;min-height:100%;}body{margin:0;min-height:100vh;padding:12px 14px 20px;font-family:Arial,Helvetica,sans-serif;color:#263445;line-height:1.7}
-.sheet{width:min(100%,210mm);min-height:297mm;margin:0 auto;background:#fff;padding:14mm}
-.brand{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:5px solid var(--teal);border-bottom:1px solid #cbd6df;padding:12px 0 10px;margin-bottom:28px}
-.brand-name{font-family:Georgia,serif;font-weight:700;letter-spacing:3px;color:#124b49;font-size:15px}.brand-tag{font-size:10px;letter-spacing:1.5px;color:var(--gold);font-weight:700;text-align:right}
-.kicker{font-size:11px;letter-spacing:1.8px;text-transform:uppercase;color:var(--gold);font-weight:700;margin:0 0 8px}
-h1{font-family:Georgia,'Times New Roman',serif;color:#124b49;font-size:30px;line-height:1.2;margin:0 0 18px;padding-bottom:13px;border-bottom:3px solid var(--teal);overflow-wrap:anywhere}
-article{font-size:15px;overflow-wrap:anywhere}article h1{font-size:26px}article h2{font-family:Georgia,serif;color:#126b66;font-size:22px;margin:24px 0 10px}article h3{color:#a85e26;font-size:18px;margin:20px 0 8px}
-article p{margin:0 0 13px}article ul,article ol{padding-left:25px;margin:8px 0 18px}article li{padding:3px 0}
-article blockquote{margin:16px 0;padding:12px 16px;border-left:4px solid var(--gold);background:#f3f7f6;color:#344455}
-article img{max-width:100%;height:auto}article table{width:100%;border-collapse:collapse;max-width:100%;font-size:14px}article td,article th{border:1px solid #d7e0e5;padding:7px;text-align:left}article pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f6f8;padding:12px;border-radius:6px}
-.pdf-footer{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:nowrap;white-space:nowrap;margin:28px 0 0;padding:9px 0 0;border-top:1px solid #cbd6df;color:#263445;font:700 7.2px/1.2 Arial,Helvetica,sans-serif}
-.pdf-footer .contact{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
-.pdf-footer svg{width:9px;height:9px;flex:0 0 9px;display:block;fill:none;stroke:#172b45;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.pdf-footer .facebook-icon{fill:#172b45;stroke:none}
-@page{size:A4 portrait;margin:14mm 14mm 23mm}
-@media print{html,body{background:#fff!important;padding:0!important;margin:0!important}.sheet{max-width:none;min-height:0;margin:0;padding:0;box-shadow:none}.brand,*{-webkit-print-color-adjust:exact;print-color-adjust:exact}h1,h2,h3,blockquote{break-after:avoid}p,li,table,img,blockquote{break-inside:avoid}.pdf-footer{position:fixed;left:0;right:0;bottom:-16mm;margin:0;padding-top:5px;background:#fff}}
-
-
-/* Final stability and layout corrections */
-html,body{overflow-anchor:none!important;scroll-behavior:auto!important;scrollbar-gutter:stable both-edges}
-.academy-header{transform:none!important;backface-visibility:visible!important;will-change:auto!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
-#page{overflow-anchor:none!important;contain:layout style}
-#navigation button{display:flex!important;align-items:center!important;justify-content:center!important;line-height:1.35!important;padding:12px 10px!important;min-height:46px!important;white-space:normal!important}
-.dashboard-hero h2{line-height:1.25!important;padding-top:3px!important;margin-top:8px!important}
-.dashboard-section-title{padding-top:5px!important;line-height:1.35!important}
-.media-file-grid{display:flex!important;flex-direction:column!important;gap:9px!important;grid-template-columns:none!important;padding:10px!important}
-.media-file-card{display:grid!important;grid-template-columns:62px minmax(0,1fr)!important;grid-template-rows:auto auto!important;min-height:78px!important;width:100%!important;padding:9px 12px!important;column-gap:12px!important;row-gap:3px!important;transform:none!important}
-.media-file-card .media-file-icon,.media-file-card .media-file-thumb{grid-column:1!important;grid-row:1/3!important;width:62px!important;height:62px!important;object-fit:cover!important}
-.media-file-card:has(.media-file-thumb) .media-file-icon{display:none!important}
-.media-file-name{grid-column:2!important;grid-row:1!important;align-self:end!important;font-size:13px!important}
-.media-file-kind{grid-column:2!important;grid-row:2!important;align-self:start!important}
-.media-file-card:after{grid-column:2!important;grid-row:3!important;display:none!important}
-
-
-/* Final requested refinements: lower headings, readable blue theme and consistent media lists */
-.dashboard-section-title{position:relative!important;margin-top:30px!important;padding-top:12px!important;line-height:1.4!important;transform:translateY(4px)!important}
-.dashboard-hero h2{position:relative!important;top:5px!important;padding-top:8px!important;line-height:1.3!important;color:#fff!important}
-.dashboard-hero h2[style*="color"]{color:#fff!important}
-.dashboard-hero .uppercase-accent,.dashboard-hero p,.dashboard-hero strong{color:#f4f8ff!important}
-:root{--mtr-yellow:#13d8ed!important}
-body{background:#02050b!important;color:#f3f6fb!important}
-#appPanel,#page{color:#f3f6fb!important}
-.panel,.card,.learning-main,.learning-playlist,.learning-shell,.student-course,.student-course-info,.student-course-search{background:#080d16!important;color:#f3f6fb!important;border-color:#1c2b40!important}
-.panel h2,.panel h3,.card h2,.card h3,.student-course-info h3,.learning-main h2,.learning-playlist h3{color:#f4f7fc!important}
-.panel p,.card p,.student-course-info p,.muted,.learning-main p{color:#c3cfdf!important}
-input,select,textarea,.lesson-editor,.student-course-search{background:#0d1522!important;color:#f5f8ff!important;border-color:#30445f!important}
-input::placeholder,textarea::placeholder{color:#9aaac0!important}
-.tag{background:#10243b!important;color:#a9d8ff!important;border-color:#24517a!important}
-.dashboard-stat,.course-quick-stat{background:#0a1422!important;border-color:#23405f!important}
-.dashboard-stat span,.course-quick-stat span{color:#c7d5e8!important}
-.media-file-grid{display:flex!important;flex-direction:column!important;grid-template-columns:none!important;gap:10px!important;padding:10px!important;background:#050a12!important;border:1px solid #1c2b40!important;border-radius:14px!important}
-.media-file-card{display:grid!important;grid-template-columns:72px minmax(0,1fr)!important;grid-template-rows:auto auto!important;align-items:center!important;min-height:88px!important;width:100%!important;padding:10px 12px!important;column-gap:13px!important;row-gap:4px!important;background:#0b1422!important;color:#f5f8ff!important;border:1px solid #263c58!important;border-radius:13px!important;box-shadow:none!important;text-align:left!important;transform:none!important}
-.media-file-card .media-file-icon,.media-file-card .media-file-thumb{grid-column:1!important;grid-row:1/3!important;width:72px!important;height:66px!important;object-fit:cover!important;border-radius:9px!important}
-.media-file-card .media-file-icon{display:grid!important;place-items:center!important;background:linear-gradient(135deg,#075bea,#087fbd)!important;color:#fff!important;font-size:25px!important}
-.media-file-name{grid-column:2!important;grid-row:1!important;align-self:end!important;color:#f5f8ff!important;font-size:13px!important;font-weight:800!important;overflow-wrap:anywhere!important}
-.media-file-kind{grid-column:2!important;grid-row:2!important;align-self:start!important;color:#9fc7f2!important;font-size:10px!important}
-.media-file-card:after{display:block!important;grid-column:2!important;grid-row:3!important;color:#62c8ff!important;font-size:10px!important;content:"Tap To Open  ›"!important}
-.student-published-lesson .media-file-grid{background:#050a12!important;border-color:#1c2b40!important}
-.student-published-lesson .media-file-card{background:#0b1422!important;border-color:#263c58!important}
-@media(max-width:420px){.media-file-card{grid-template-columns:60px minmax(0,1fr)!important;min-height:78px!important;padding:9px!important}.media-file-card .media-file-icon,.media-file-card .media-file-thumb{width:60px!important;height:58px!important}}
-
-
-/* Final Android phone spacing: keep the brand clear of status/battery icons. */
-@media(max-width:600px){
-  .academy-header{
-    position:relative!important;
-    top:auto!important;
-    min-height:176px!important;
-    padding: max(38px, calc(24px + env(safe-area-inset-top, 0px))) 16px 18px!important;
-    grid-template-columns:minmax(0,1fr) auto!important;
-    grid-template-rows:auto auto!important;
-    align-content:center!important;
-    row-gap:14px!important;
-  }
-  .academy-header .brand-lockup h1{
-    font-size:clamp(25px,6.2vw,31px)!important;
-    line-height:1.16!important;
-  }
-  .academy-header .brand-lockup p{
-    margin-top:7px!important;
-    font-size:13px!important;
-    line-height:1.35!important;
-  }
-  .academy-header .global-search-wrap{
-    grid-column:1/-1!important;
-    grid-row:2!important;
-    min-height:48px!important;
-    height:48px!important;
-    margin:0!important;
-  }
-}
-
-/* Make the rich-text link control unmistakable on phones and desktop */
-.editor-toolbar .mtr-link-button{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;min-width:104px!important;min-height:42px!important;padding:9px 14px!important;margin:2px!important;background:#075bea!important;color:#fff!important;border:2px solid #45a5ff!important;border-radius:9px!important;font-size:14px!important;font-weight:800!important;line-height:1.2!important;opacity:1!important;visibility:visible!important;position:relative!important;z-index:2!important;}
-.editor-toolbar .mtr-link-button:before{content:none!important;display:none!important}
-
-/* Course completion certificates */
-.certificate-unlocked{margin:14px 0;padding:18px;border:1px solid #d8b45a;border-radius:16px;background:linear-gradient(135deg,#fff9e7,#f3e4b8);color:#25334a;box-shadow:0 8px 24px #0002}.certificate-unlocked h3{color:#805b13;margin:0 0 7px}.certificate-unlocked p{color:#4c5668;margin:5px 0}.certificate-unlocked button{background:linear-gradient(110deg,#d6a83c,#f4d77a);color:#33250a}
-
-.header-refresh{width:28px!important;height:28px!important;min-width:28px!important;padding:0!important;margin:0!important;border-radius:8px!important;display:grid;place-items:center;font-size:17px!important;line-height:1;background:#123d66!important;color:#a9dcff!important;border:1px solid #1769aa!important;box-shadow:none!important}.header-refresh:hover{transform:none!important;filter:brightness(1.15)}.header-refresh:disabled{opacity:.55}.header-refresh.is-refreshing{animation:mtr-refresh-spin .7s linear infinite}@keyframes mtr-refresh-spin{to{transform:rotate(360deg)}}
-@media(max-width:680px){.mobile-bottom-nav{overflow-x:auto;justify-content:flex-start}.mobile-bottom-nav button{flex:0 0 auto;min-width:61px;padding-left:7px;padding-right:7px}.mobile-bottom-nav button span:last-child{font-size:10px}}
-
-</style></head><body><main class="sheet"><header class="brand"><div class="brand-name">MOBILE TECH ROOM</div><div class="brand-tag">LEARN • REPAIR • INNOVATE</div></header>
-<p class="kicker">MOBILE TECH LESSON</p><h1>${safe(cleanTitle)}</h1><article>${content}</article>
-<footer class="pdf-footer" aria-label="Contact information">
-<span class="contact"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.7 7.4L3 20l1.2-5.1A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8.5 8.5c.5 2.8 2.2 4.5 5 5l1.2-1.2 2 1-.5 2c-5 .4-9.2-3.8-8.8-8.8l2-.5 1 2Z"/></svg>0999 290 495&nbsp; 0888 290 495</span>
-<span class="contact"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg>siatechprintmedia@gmail.com</span>
-<span class="contact"><svg class="facebook-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.4 21v-8h2.7l.4-3h-3.1V8.1c0-.9.3-1.5 1.6-1.5h1.7V3.9c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.3V10H7.2v3h2.8v8h3.4Z"/></svg>S I A Tech Print Media</span>
-</footer></main>
-
-</body></html>`;
-
-  // Capacitor Android: use the native Android Print Framework, not window.print().
-  if(window.location.hostname==="localhost" || window.location.protocol==="capacitor:" || window.Capacitor?.isNativePlatform?.()){
-    try{
-      const { Printer } = await import("@capgo/capacitor-printer");
-      await Printer.printHtml({html:printHtml});
-      appMessage("Android print screen opened. Choose ‘Save as PDF’ to save this lesson.","success");
-    }catch(error){
-      console.error("Native lesson PDF printing failed:",error);
-      appMessage("Could not open Android PDF printing. Please try again.","error");
-    }
-    return;
-  }
-
-  // Website fallback: show the print-ready lesson in an in-app preview.
-  document.getElementById("lessonPdfPreview")?.remove();
-  const overlay=document.createElement("div");
-  overlay.id="lessonPdfPreview";
-  overlay.style.cssText="position:fixed;inset:0;z-index:99999;background:#172b45;display:flex;flex-direction:column;padding:10px;gap:10px";
-  const toolbar=document.createElement("div");
-  toolbar.style.cssText="display:flex;gap:10px;justify-content:center;flex-wrap:wrap";
-  const printButton=document.createElement("button");
-  printButton.type="button";
-  printButton.textContent="⬇ Save / Print PDF";
-  printButton.style.cssText="border:0;border-radius:8px;padding:12px 18px;background:#087f78;color:white;font-size:15px;font-weight:700";
-  const closeButton=document.createElement("button");
-  closeButton.type="button";
-  closeButton.textContent="Close";
-  closeButton.style.cssText="border:0;border-radius:8px;padding:12px 18px;background:#536579;color:white;font-size:15px;font-weight:700";
-  toolbar.append(printButton,closeButton);
-  const frame=document.createElement("iframe");
-  frame.title="Lesson PDF preview";
-  frame.style.cssText="width:100%;flex:1;min-height:0;border:0;border-radius:8px;background:#fff";
-  overlay.append(toolbar,frame);
-  document.body.appendChild(overlay);
-  frame.srcdoc=printHtml;
-  printButton.addEventListener("click",()=>{
-    try{frame.contentWindow.focus();frame.contentWindow.print();}
-    catch(error){appMessage("Could not open PDF printing. Please use Chrome to print this lesson.","error");}
-  });
-  closeButton.addEventListener("click",()=>overlay.remove());
-}
 function appMessage(text,type="success"){
 $("appMessage").innerHTML=`<p class="${type}">${safe(text)}</p>`;
 }
@@ -4028,21 +3755,19 @@ const renderReferenceMedia=(lesson)=>{
  const progressRecord=await getCourseProgress(courseId);
  let completed=progressRecord.completedLessonIds||[];
  const renderStudentLesson=(lesson,index)=>{
-   const type=lesson.type||"written";
+   const type=lesson.type||"pdf";
    let media="";
    if(lesson.mediaUrl&&["video","audio","image","pdf"].includes(type)){
      media=renderReferenceMedia(lesson);
    }
-   const body=type==="written"?`<div class="reference-written-row"><div class="reference-round-icon">▤</div><div class="reference-topic-content"><strong>Written Lesson</strong><p class="muted">Open the full lesson document to read.</p><button type="button" data-action="open-written-lesson" data-id="${safe(lesson.id)}">Open Lesson　›</button></div></div>`:"";
    const done=completed.includes(lesson.id);
-   return `<li class="lesson-item reference-lesson-card student-published-lesson" data-student-lesson="${safe(lesson.id)}"><div class="reference-lesson-title-row"><div class="reference-round-icon">▣</div><div class="reference-lesson-title"><span>Lesson ${index+1}</span><h3>${safe(lesson.title||"Untitled lesson")}</h3></div><span class="reference-chevron">›</span></div>${lesson.topic?`<div class="reference-topic-row"><div class="reference-round-icon">☷</div><div class="reference-topic-content"><strong>Topic</strong><p>${safe(lesson.topic)}</p></div><span class="reference-chevron">›</span></div>`:""}${lesson.section?`<div class="reference-topic-row"><div class="reference-round-icon">§</div><div class="reference-topic-content"><strong>Section</strong><p>${safe(lesson.section)}</p></div></div>`:""}${lesson.learningOutcomes?`<div class="reference-topic-row"><div class="reference-round-icon">✓</div><div class="reference-topic-content"><strong>What you will learn</strong><p>${formatLessonContent(lesson.learningOutcomes)}</p></div></div>`:""}${lesson.resourceUrl&&/^https:\/\//i.test(lesson.resourceUrl)?`<div class="reference-topic-row"><div class="reference-round-icon">↗</div><div class="reference-topic-content"><strong>Video or Audio Link</strong><p><a class="lesson-resource-link" href="${safe(lesson.resourceUrl)}" target="_blank" rel="noopener noreferrer">Open Learning Link ↗</a></p></div></div>`:""}${body}${media}<div class="reference-next-row"><span class="reference-completion">${done?"✓ Lesson completed":"Continue your learning journey"}</span><button class="${done?"secondary":"student-lesson-done"}" data-action="student-complete" data-id="${safe(lesson.id)}">${done?"✓ Completed":index<lessons.length-1?"Next Lesson　›":"Complete Lesson　✓"}</button></div></li>`;
+   return `<li class="lesson-item reference-lesson-card student-published-lesson" data-student-lesson="${safe(lesson.id)}"><div class="reference-lesson-title-row"><div class="reference-round-icon">▣</div><div class="reference-lesson-title"><span>Lesson ${index+1}</span><h3>${safe(lesson.title||"Untitled lesson")}</h3></div><span class="reference-chevron">›</span></div>${lesson.topic?`<div class="reference-topic-row"><div class="reference-round-icon">☷</div><div class="reference-topic-content"><strong>Topic</strong><p>${safe(lesson.topic)}</p></div><span class="reference-chevron">›</span></div>`:""}${lesson.section?`<div class="reference-topic-row"><div class="reference-round-icon">§</div><div class="reference-topic-content"><strong>Section</strong><p>${safe(lesson.section)}</p></div></div>`:""}${lesson.learningOutcomes?`<div class="reference-topic-row"><div class="reference-round-icon">✓</div><div class="reference-topic-content"><strong>What you will learn</strong><p>${formatLessonContent(lesson.learningOutcomes)}</p></div></div>`:""}${lesson.resourceUrl&&/^https:\/\//i.test(lesson.resourceUrl)?`<div class="reference-topic-row"><div class="reference-round-icon">↗</div><div class="reference-topic-content"><strong>Video or Audio Link</strong><p><a class="lesson-resource-link" href="${safe(lesson.resourceUrl)}" target="_blank" rel="noopener noreferrer">Open Learning Link ↗</a></p></div></div>`:""}${media}<div class="reference-next-row"><span class="reference-completion">${done?"✓ Lesson completed":"Continue your learning journey"}</span><button class="${done?"secondary":"student-lesson-done"}" data-action="student-complete" data-id="${safe(lesson.id)}">${done?"✓ Completed":index<lessons.length-1?"Next Lesson　›":"Complete Lesson　✓"}</button></div></li>`;
  };
  const percent=Math.round(completed.filter(id=>lessons.some(l=>l.id===id)).length/lessons.length*100);
  page.innerHTML=`<section class="panel"><button class="secondary" data-action="back-courses">← All Courses</button><h2>${safe(selectedCourse.title)}</h2><p>${formatLessonContent(selectedCourse.description||"Follow the lessons in order and practise each skill safely.")}</p><div class="learning-progress-label"><strong>${completed.filter(id=>lessons.some(l=>l.id===id)).length} of ${lessons.length} lessons completed</strong><strong>${percent}%</strong></div><div class="learning-progress-track"><div class="learning-progress-fill" style="width:${percent}%"></div></div></section><section class="panel"><div class="student-course-heading"><h2>Lessons List</h2><span class="tag">${lessons.length} lessons</span></div><ol class="lesson-list">${lessons.map(renderStudentLesson).join("")}</ol></section>`;
  page.innerHTML+=certificateCard(selectedCourse,progressRecord);
  page.innerHTML+=supportContactPanel(true);
  page.onclick=async event=>{
-   const openButton=event.target.closest('[data-action="open-written-lesson"]');if(openButton){const lesson=lessons.find(item=>item.id===openButton.dataset.id);if(lesson)await openWrittenLesson(lesson);return;}
    const button=event.target.closest('[data-action="student-complete"]');if(!button)return;
    const lessonId=button.dataset.id;button.disabled=true;
    try{
@@ -4161,44 +3886,6 @@ await renderCourses();
 }catch(e){appMessage("Could not delete lesson topic: "+e.message,"error")}
 }
 
-async function editLesson(id){
-if(!isAdmin()){appMessage("Only the administrator can edit lessons.","error");return;}
-const courseId=selectedCourse.id;
-const ref=doc(db,"courses",courseId,"lessons",id);
-const snap=await getDoc(ref);if(!snap.exists())return;
-const lesson=snap.data();
-page.innerHTML=`
-<section class="panel">
-<button class="secondary" data-action="back-course-lessons">← Back to lessons</button>
-<h2>Edit Written Lesson</h2>
-<form id="editWrittenLessonForm">
-<label class="muted" for="editLessonTitle">Lesson title</label><input id="editLessonTitle" required value="${safe(lesson.title||"")}">
-<label class="muted" for="editLessonTopic">Topic</label><input id="editLessonTopic" value="${safe(lesson.topic||"")}">
-<label class="muted" for="editLessonSection">Section</label><input id="editLessonSection" value="${safe(lesson.section||"")}">
-<label class="muted">What students will learn</label>${richEditorToolbar("editLessonOutcomes")}
-<div id="editLessonOutcomes" class="lesson-editor" contenteditable="true" role="textbox" aria-multiline="true">${formatLessonContent(lesson.learningOutcomes||"")}</div>
-<label class="muted">Full written lesson</label>
-<div class="lesson-word-editor-shell"><div class="lesson-word-editor-heading"><strong>Lesson document editor</strong><span class="muted">Formatting • tables • images • page design</span></div>${richEditorToolbar("editLessonContent")}
-<div id="editLessonContent" class="lesson-editor lesson-word-editor" contenteditable="true" role="textbox" aria-multiline="true">${formatLessonContent(lesson.content||"")}</div></div>
-<label class="muted" for="editLessonResourceUrl">Video or Audio Link (Optional)</label><input id="editLessonResourceUrl" type="url" value="${safe(lesson.resourceUrl||"")}" placeholder="https://...">
-<button type="submit">Save Changes</button>
-</form></section>`;
-bindRichTextEditor("editLessonOutcomes","editLessonOutcomesToolbar");
-bindRichTextEditor("editLessonContent","editLessonContentToolbar");
-page.querySelector('[data-action="back-course-lessons"]')?.addEventListener("click",()=>renderLessons(courseId));
-$("editWrittenLessonForm").onsubmit=async event=>{
-event.preventDefault();
-const content=$("editLessonContent").innerHTML.trim(),resourceUrl=$("editLessonResourceUrl").value.trim();
-if(!$("editLessonContent").innerText.trim()){appMessage("Write the lesson content before saving.","error");return;}
-if(content.length>700000){appMessage("This lesson is too large. Please reduce the text or number of images.","error");return;}
-if(resourceUrl&&!/^https:\/\/.+/i.test(resourceUrl)){appMessage("Please enter a valid HTTPS learning link.","error");return;}
-try{
-await updateDoc(ref,{title:$("editLessonTitle").value.trim(),topic:$("editLessonTopic").value.trim(),section:$("editLessonSection").value.trim(),learningOutcomes:$("editLessonOutcomes").innerHTML.trim(),type:"written",content,resourceUrl});
-appMessage("Written lesson updated successfully.");
-await renderLessons(courseId);
-}catch(error){appMessage("Could not update lesson: "+error.message,"error");}
-};
-}
 async function deleteLesson(id){
 if(!isAdmin()){
 appMessage("Only the administrator can delete lessons.","error");
@@ -4351,7 +4038,6 @@ if(action==="support-resolve"&&isAdmin()){
  if(supportQuestionId===id)await renderSupportQuestion(id);else await loadSupportQuestions();
  return;
 }
-if(action==="download-lesson-pdf"){downloadLessonPdf(b);return;}
 if(action==="download-certificate"){downloadCertificate(b);return;}
 if(action==="view-media"||action==="open-secure-media"){
   let mediaUrl=b.dataset.mediaUrl||"";
@@ -4400,7 +4086,6 @@ if(action==="open-course")await openCourse(id);
 if(action==="back-courses")await renderCourses();
 if(action==="edit-course"&&isAdmin())await editCourse(id);
 if(action==="delete-course"&&isAdmin())await deleteCourse(id);
-if(action==="edit-lesson"&&isAdmin())await editLesson(id);
 if(action==="delete-lesson"&&isAdmin())await deleteLesson(id);
 
 if(action==="approve-user"&&isAdmin())
