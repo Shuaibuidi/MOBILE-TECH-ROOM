@@ -341,7 +341,8 @@ async function handleMedia({ req, res, log, error }) {
     if (contentLength && /^\d+$/.test(contentLength)) responseHeaders["Content-Length"] = contentLength;
     const contentRange = upstream.headers.get("content-range");
     if (contentRange) responseHeaders["Content-Range"] = contentRange;
-    responseHeaders["Accept-Ranges"] = upstream.headers.get("accept-ranges") || "bytes";
+    const acceptRanges = upstream.headers.get("accept-ranges");
+    if (acceptRanges || upstream.status === 206) responseHeaders["Accept-Ranges"] = acceptRanges || "bytes";
     log("Progressively streaming lesson media for user " + decoded.uid + " and course " + courseId + (rangeHeader ? " using range " + rangeHeader : ""));
     return res.sendStream(upstream.body, upstream.status === 206 ? 206 : 200, responseHeaders);
   } catch (e) {
