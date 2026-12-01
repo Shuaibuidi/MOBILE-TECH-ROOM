@@ -3068,7 +3068,7 @@ const labels={dashboard:"⌂  Dashboard",students:"♙  Students",lessons:"▣  
 $("navigation").innerHTML=tabs.map(t=>
 `<button class="${currentTab===t?"active":"secondary"}" data-tab="${t}">${labels[t]||t}</button>`
 ).join("");
-if(currentUser&&(isAdmin()||isStudent())){startSupportBadgeUpdates();refreshSupportBadge();}
+if(currentUser&&(isAdmin()||isStudent()))startSupportBadgeUpdates();
 
 // Give administrators their actual management sections in the phone navigation.
 // The previous generic mobile bar hid Students and Instructors on small screens.
@@ -3258,7 +3258,6 @@ function startSupportLiveUpdates(){
     supportMessages.sort((a,b)=>supportTimestampMillis(a.createdAt)-supportTimestampMillis(b.createdAt));
     renderSupportMessages({preservePosition:true});
     if(currentTab==="support")markSupportMessagesRead().then(()=>renderSupportMessages({preservePosition:true}));
-    refreshSupportBadge();
   },error=>{console.warn("Live community chat updates failed:",error);appMessage("Live chat updates paused. Check your connection and reopen Support.","error");});
 }
 function syncSupportChatVisualViewport(){
@@ -3323,7 +3322,6 @@ async function renderLearningSupportRoom(){
       },{passive:true});
     }
     await markSupportMessagesRead();
-    refreshSupportBadge();
     startSupportLiveUpdates();
   }catch(error){
     page.innerHTML='<section class="panel"><h2>Learning Support</h2><p class="error">Could not load the community chat: '+safe(error.message)+'</p><p class="muted">Could not connect to the community chat. Check your connection and Firestore permissions.</p><button class="secondary" data-action="retry-support">Try Again</button></section>';
