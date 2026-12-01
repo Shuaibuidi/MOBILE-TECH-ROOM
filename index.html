@@ -3447,40 +3447,54 @@ async function renderDashboard(){
       const available=courses.filter(c=>c.accessType!=="paid"||activeIds.has(c.id));
       const locked=courses.filter(c=>c.accessType==="paid"&&!activeIds.has(c.id));
       const courseNumbers=getCourseNumberMap(courses);
-      const cards=available.map(c=>`<article class="student-course" data-dashboard-course="${safe(c.id)}"><div class="student-course-cover">${c.coverImage&&/^https:\/\//i.test(c.coverImage)?`<img src="${safe(c.coverImage)}" alt="${safe(c.title)}" loading="lazy">`:`<div class="cover-placeholder">${/computer|laptop|windows/i.test(c.title)?"💻":/iphone|ios|apple/i.test(c.title)?"📱":/android|frp/i.test(c.title)?"🤖":/gsm|tool|repair/i.test(c.title)?"🛠":"📲"}</div>`}</div><div class="student-course-info"><span class="tag">Course ${courseNumbers.get(c.id)||1}</span><h3>${safe(c.title)}</h3><p>${safe(c.description||"Practical technical training and step-by-step lessons.")}</p><div class="learning-progress-track"><div class="learning-progress-fill" data-progress-bar="${safe(c.id)}" style="width:0%"></div></div><small class="muted" data-progress-label="${safe(c.id)}">Loading learning progress…</small><button data-action="open-course" data-id="${safe(c.id)}">Continue Learning →</button><div data-certificate-slot="${safe(c.id)}"></div></div></article>`).join("");
+      const readDashboardCache=(kind,id)=>{try{const v=JSON.parse(localStorage.getItem("mtr_dash_"+kind+"_"+studentId+"_"+id)||"null");return v&&Date.now()-v.savedAt<24*60*60*1000?v.value:null;}catch(_){return null;}};
+      const cards=available.map(c=>{const cachedProgress=readDashboardCache("progress",c.id),cachedCount=readDashboardCache("lessons",c.id),done=Array.isArray(cachedProgress?.completedLessonIds)?cachedProgress.completedLessonIds.length:0;return `<article class="student-course" data-dashboard-course="${safe(c.id)}"><div class="student-course-cover">${c.coverImage&&/^https:\/\//i.test(c.coverImage)?`<img src="${safe(c.coverImage)}" alt="${safe(c.title)}" loading="lazy">`:`<div class="cover-placeholder">${/computer|laptop|windows/i.test(c.title)?"💻":/iphone|ios|apple/i.test(c.title)?"📱":/android|frp/i.test(c.title)?"🤖":/gsm|tool|repair/i.test(c.title)?"🛠":"📲"}</div>`}</div><div class="student-course-info"><span class="tag">Course ${courseNumbers.get(c.id)||1}</span><h3>${safe(c.title)}</h3><p>${safe(c.description||"Practical technical training and step-by-step lessons.")}</p><div class="learning-progress-track"><div class="learning-progress-fill" data-progress-bar="${safe(c.id)}" style="width:${cachedCount?Math.round(done/cachedCount*100):0}%"></div></div><small class="muted" data-progress-label="${safe(c.id)}">${cachedCount!==null?done+"/"+cachedCount+" lessons completed":"Loading learning progress…"}</small><button data-action="open-course" data-id="${safe(c.id)}">Continue Learning →</button><div data-certificate-slot="${safe(c.id)}"></div></div></article>`;}).join("");
       page.innerHTML=`
       <section class="dashboard-hero student-dashboard-hero"><p class="uppercase-accent student-platform-title">YOUR COMPLETE TECH LEARNING PLATFORM</p><p><strong>Learn • Repair • Unlock • Innovate</strong></p><div class="actions"><button data-dashboard-tab="lessons">Explore My Courses →</button><span class="tag">✓ ${safe(status.toUpperCase())} STUDENT</span></div></section>
       <div class="course-quick-stats"><div class="course-quick-stat"><strong>${available.length}</strong><span>Available courses</span></div><div class="course-quick-stat"><strong data-dashboard-total-lessons>—</strong><span>Lessons to explore</span></div><div class="course-quick-stat"><strong data-dashboard-progress>—</strong><span>Learning progress</span></div></div>
       <section class="panel"><div class="student-course-heading"><h2>Our Courses</h2><button data-dashboard-tab="lessons">View All Courses →</button></div><p class="muted">Choose your technical path and learn at your own pace.</p><div class="course-grid">${cards||`<p class="muted">Your instructors have not published courses yet. Please check again soon.</p>`}</div></section>
       ${locked.length?`<section class="panel"><h3>More Courses</h3><p class="muted">Paid courses become available after administrator approval.</p>${locked.map(c=>`<span class="tag">🔒 ${safe(c.title)}</span>`).join("")}</section>`:""}
       <section class="panel"><h3>Learn with every format</h3><div class="course-quick-stats"><div class="course-quick-stat"><strong>▶</strong><span>Video lessons</span></div><div class="course-quick-stat"><strong>♫</strong><span>Audio tutorials</span></div><div class="course-quick-stat"><strong>PDF</strong><span>Guides &amp; manuals</span></div></div><p class="muted">Study with videos, listen to audio explanations, read PDF manuals and inspect pictures or diagrams inside each lesson.</p></section>${supportContactPanel()}`;
-      // Load lesson totals and progress after the dashboard is already visible.
-      Promise.all(available.map(async c=>{
-        try{
-          const [lessonSnap,progress]=await Promise.all([
-            getDocs(collection(db,"courses",c.id,"lessons")),
-            getCourseProgress(c.id)
-          ]);
-          return {course:c,count:lessonSnap.size,progress};
-        }catch(_){return {course:c,count:0,progress:null};}
-      })).then(results=>{
+      // Refresh each course independently. Cached values appear immediately; slow courses do not hold up the others.
+      const dashboardResults=new Map();
+      const updateDashboardTotals=()=>{
         if(currentUser?.uid!==studentId||currentTab!=="dashboard")return;
         let totalLessons=0,completedLessons=0;
-        results.forEach(({course,count,progress})=>{
-          const done=progress?.completedLessonIds?.length||0;
-          totalLessons+=count;completedLessons+=done;
-          const bar=Array.from(page.querySelectorAll("[data-progress-bar]")).find(el=>el.dataset.progressBar===course.id);
-          const label=Array.from(page.querySelectorAll("[data-progress-label]")).find(el=>el.dataset.progressLabel===course.id);
-          const slot=Array.from(page.querySelectorAll("[data-certificate-slot]")).find(el=>el.dataset.certificateSlot===course.id);
-          if(bar)bar.style.width=(count?Math.round(done/count*100):0)+"%";
-          if(label)label.textContent=done+"/"+count+" lessons completed";
-          if(slot&&progress?.certificateId)slot.innerHTML=certificateCard(course,progress);
-        });
-        const total=page.querySelector("[data-dashboard-total-lessons]");
-        const percent=page.querySelector("[data-dashboard-progress]");
+        for(const c of available){const item=dashboardResults.get(c.id);if(!item)continue;totalLessons+=item.count;completedLessons+=item.progress?.completedLessonIds?.length||0;}
+        const total=page.querySelector("[data-dashboard-total-lessons]"),percent=page.querySelector("[data-dashboard-progress]");
         if(total)total.textContent=String(totalLessons);
         if(percent)percent.textContent=(totalLessons?Math.min(100,Math.round(completedLessons/totalLessons*100)):0)+"%";
-      }).catch(error=>console.warn("Background dashboard progress update failed:",error));
+      };
+      available.forEach(c=>{
+        const cachedProgress=readDashboardCache("progress",c.id),cachedCount=readDashboardCache("lessons",c.id);
+        if(cachedProgress||cachedCount!==null)dashboardResults.set(c.id,{count:cachedCount||0,progress:cachedProgress});
+        Promise.all([
+          getDocs(collection(db,"courses",c.id,"lessons")),
+          getCourseProgress(c.id)
+        ]).then(([lessonSnap,progress])=>{
+          if(currentUser?.uid!==studentId||currentTab!=="dashboard")return;
+          const count=lessonSnap.size;
+          dashboardResults.set(c.id,{count,progress});
+          try{
+            localStorage.setItem("mtr_dash_lessons_"+studentId+"_"+c.id,JSON.stringify({savedAt:Date.now(),value:count}));
+            localStorage.setItem("mtr_dash_progress_"+studentId+"_"+c.id,JSON.stringify({savedAt:Date.now(),value:progress}));
+          }catch(_){}
+          const bar=page.querySelector("[data-progress-bar='"+CSS.escape(c.id)+"']");
+          const label=page.querySelector("[data-progress-label='"+CSS.escape(c.id)+"']");
+          const slot=page.querySelector("[data-certificate-slot='"+CSS.escape(c.id)+"']");
+          const done=progress?.completedLessonIds?.length||0;
+          if(bar)bar.style.width=(count?Math.round(done/count*100):0)+"%";
+          if(label)label.textContent=done+"/"+count+" lessons completed";
+          if(slot&&progress?.certificateId)slot.innerHTML=certificateCard(c,progress);
+          updateDashboardTotals();
+        }).catch(error=>{
+          console.warn("Could not refresh course progress:",c.id,error);
+          const label=page.querySelector("[data-progress-label='"+CSS.escape(c.id)+"']");
+          if(label&&label.textContent==="Loading learning progress…")label.textContent="Progress will refresh when you open this course.";
+          updateDashboardTotals();
+        });
+      });
+      updateDashboardTotals();
       return;
     }catch(error){appMessage("Could not load your learning dashboard: "+error.message,"error");}
   }
@@ -3736,7 +3750,6 @@ async function renderCourseDetails(id){
  const course=courses.find(item=>item.id===id);
  if(!course){appMessage("Course not found.","error");return;}
  selectedCourse=course;
- let lessons=[];try{const snap=await getDocs(collection(db,"courses",id,"lessons"));lessons=snap.docs.map(d=>d.data()).sort((a,b)=>(a.lessonNumber||0)-(b.lessonNumber||0));}catch(_){}
  const lines=String(course.curriculum||"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  const info=(v)=>v?formatLessonContent(v):"<p class='muted'>The instructor will add this information.</p>";
  let html="<div class='panel'><button class='secondary' data-action='back-courses'>← All Courses</button><h2>"+safe(course.title)+"</h2>"+info(course.description)+"<p><strong>Duration:</strong> "+safe(course.duration||"3 months (12 weeks)")+"</p></div>";
@@ -3773,8 +3786,10 @@ await renderLessons(id);
 async function renderLessons(courseId){
 page.innerHTML="<div class='panel'>Loading lessons...</div>";
 try{
-const snap=await getDocs(collection(db,"courses",courseId,"lessons"));
-
+// Fetch lesson records and student progress together instead of waiting for two network requests in sequence.
+const lessonRequest=getDocs(collection(db,"courses",courseId,"lessons"));
+const progressRequest=isStudent()?getCourseProgress(courseId):Promise.resolve(null);
+const [snap,progressRecord]=await Promise.all([lessonRequest,progressRequest]);
 const lessons=snap.docs.map(d=>({id:d.id,...d.data()})).filter(lesson=>['pdf','video','audio','image'].includes(lesson.type)&&!!lesson.mediaUrl).sort((a,b)=>{const at=a.createdAt?.toMillis?.()??0,bt=b.createdAt?.toMillis?.()??0;return at-bt;});
 const renderReferenceMedia=(lesson)=>{
   const type=lesson.type||"pdf", url=lesson.mediaUrl||"", title=lesson.title||"Lesson media";
@@ -3786,8 +3801,8 @@ const renderReferenceMedia=(lesson)=>{
  
  if(isStudent()){
  if(!lessons.length){page.innerHTML=`<div class="panel"><button class="secondary" data-action="back-courses">← Courses</button><h2>${safe(selectedCourse.title)}</h2><p class="muted">Your instructor has not added lessons yet.</p></div>${supportContactPanel(true)}`;return;}
- const progressRecord=await getCourseProgress(courseId);
- let completed=progressRecord.completedLessonIds||[];
+ const progressRecordSafe=progressRecord||{completedLessonIds:[]};
+ let completed=progressRecordSafe.completedLessonIds||[];
  const renderStudentLesson=(lesson,index)=>{
    const type=lesson.type||"pdf";
    let media="";
@@ -3799,7 +3814,7 @@ const renderReferenceMedia=(lesson)=>{
  };
  const percent=Math.round(completed.filter(id=>lessons.some(l=>l.id===id)).length/lessons.length*100);
  page.innerHTML=`<section class="panel"><button class="secondary" data-action="back-courses">← All Courses</button><h2>${safe(selectedCourse.title)}</h2><p>${formatLessonContent(selectedCourse.description||"Follow the lessons in order and practise each skill safely.")}</p><div class="learning-progress-label"><strong>${completed.filter(id=>lessons.some(l=>l.id===id)).length} of ${lessons.length} lessons completed</strong><strong>${percent}%</strong></div><div class="learning-progress-track"><div class="learning-progress-fill" style="width:${percent}%"></div></div></section><section class="panel"><div class="student-course-heading"><h2>Lessons List</h2><span class="tag">${lessons.length} lessons</span></div><ol class="lesson-list">${lessons.map(renderStudentLesson).join("")}</ol></section>`;
- page.innerHTML+=certificateCard(selectedCourse,progressRecord);
+ page.innerHTML+=certificateCard(selectedCourse,progressRecordSafe);
  page.innerHTML+=supportContactPanel(true);
  page.onclick=async event=>{
    const button=event.target.closest('[data-action="student-complete"]');if(!button)return;
