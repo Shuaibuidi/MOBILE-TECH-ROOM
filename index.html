@@ -3966,23 +3966,7 @@ try{
        appMessage("Course information saved separately. You can now add lessons whenever you are ready.","success");
      }catch(error){appMessage("Could not save course information: "+error.message,"error");}
    };
-   bindRichTextEditor("lessonOutcomes","lessonOutcomesToolbar");
-   bindRichTextEditor("lessonContent","lessonContentToolbar");
-   $("lessonOnlyForm").onsubmit=async e=>{
-     e.preventDefault();
-     try{
-       const courseId=$("lessonCourseSelect").value,content=$("lessonContent").innerHTML.trim(),resourceUrl=$("lessonResourceUrl").value.trim();
-       if(!courseId){appMessage("Choose a course first.","error");return;}
-       if(!$("lessonOutcomes").innerText.trim()){appMessage("Describe what students will learn in this lesson.","error");return;}
-       if(!$("lessonContent").innerText.trim()){appMessage("Write the lesson content before saving.","error");return;}
-       if(content.length>700000){appMessage("This lesson is too large. Please reduce the text or number of images.","error");return;}
-       if(resourceUrl&&!/^https:\/\/.+/i.test(resourceUrl)){appMessage("Please enter a valid HTTPS learning link.","error");return;}
-       const existing=await getDocs(collection(db,"courses",courseId,"lessons"));
-       await addDoc(collection(db,"courses",courseId,"lessons"),{title:$("lessonTitle").value.trim(),topic:$("lessonTopic").value.trim(),section:$("lessonSection").value.trim(),learningOutcomes:$("lessonOutcomes").innerHTML.trim(),lessonNumber:existing.size+1,type:"written",content,mediaUrl:"",resourceUrl,createdBy:currentUser.uid,createdAt:serverTimestamp()});
-       appMessage("Written lesson saved successfully. Course information was not changed.","success");
-       invalidateCoursesCache();await loadCourses();await renderCourses();
-     }catch(error){appMessage("Could not save lesson: "+error.message,"error");}
-   };
+
  }
 }catch(error){page.innerHTML="<div class='panel error'>Could not load courses: "+safe(error.message)+"</div>";}
 }
