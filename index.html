@@ -2215,26 +2215,60 @@ async function loadPdfJsLibrary(){
 }
 
 async function renderLessonPdf(pdfSource,container,mediaTitle){
- const status=document.createElement("p");status.className="muted";status.style.cssText="text-align:center;color:#fff;padding:16px";status.textContent="Opening PDF…";
- const pages=document.createElement("div");pages.className="media-pdf-pages";container.append(status,pages);let documentPdf=null;
+ const status=document.createElement("div");status.className="pdf-reader-status";status.innerHTML='<span class="pdf-reader-spinner" aria-hidden="true"></span><span>Preparing your document…</span>';
+ const pages=document.createElement("div");pages.className="media-pdf-pages";container.replaceChildren(status,pages);let documentPdf=null;
  try{
-  const pdfjs=await loadPdfJsLibrary();pdfjs.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  const pdfjs=await loadPdfJsLibrary();
+  pdfjs.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
   const source=typeof pdfSource==="string"?{url:pdfSource}:{url:pdfSource.url,httpHeaders:{Authorization:"Bearer "+pdfSource.token},withCredentials:false};
-  documentPdf=await pdfjs.getDocument({...source,isEvalSupported:false,disableAutoFetch:true,rangeChunkSize:65536}).promise;
-  status.textContent="Opening first page…";
-  const availableWidth=Math.max(260,Math.min(container.clientWidth||900,1000)),ratio=Math.min(1.5,window.devicePixelRatio||1);
-  const renderPage=async(pageNumber,slot)=>{if(slot.dataset.rendered==="yes"||slot.dataset.rendered==="loading")return;slot.dataset.rendered="loading";try{
-   const page=await documentPdf.getPage(pageNumber),base=page.getViewport({scale:1}),scale=Math.min(1.8,Math.max(.7,(availableWidth-12)/base.width)),viewport=page.getViewport({scale});
-   const canvas=document.createElement("canvas");canvas.className="media-pdf-page";canvas.setAttribute("role","img");canvas.setAttribute("aria-label",mediaTitle+" page "+pageNumber);
-   canvas.width=Math.floor(viewport.width*ratio);canvas.height=Math.floor(viewport.height*ratio);canvas.style.width=Math.floor(viewport.width)+"px";canvas.style.height=Math.floor(viewport.height)+"px";
-   const context=canvas.getContext("2d",{alpha:false});context.setTransform(ratio,0,0,ratio,0,0);slot.replaceChildren(canvas);await page.render({canvasContext:context,viewport}).promise;page.cleanup();slot.dataset.rendered="yes";
-  }catch(error){slot.textContent="Page "+pageNumber+" could not be displayed.";slot.dataset.rendered="error";throw error;}};
-  const slots=[];for(let n=1;n<=documentPdf.numPages;n++){const slot=document.createElement("div");slot.className="media-pdf-page-slot";slot.style.cssText="min-height:220px;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;color:#52647a";slot.textContent="Scroll to load page "+n;pages.append(slot);slots.push(slot);}
-  await renderPage(1,slots[0]);status.textContent=documentPdf.numPages>1?"PDF opened. Scroll to load the remaining pages.":"";if(!status.textContent)status.remove();
-  if(documentPdf.numPages>1&&"IntersectionObserver" in window){const observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){const slot=entry.target;renderPage(Number(slot.dataset.pageNumber),slot).catch(()=>{});observer.unobserve(slot);}},{root:container,rootMargin:"500px 0px"});slots.forEach((slot,index)=>{slot.dataset.pageNumber=String(index+1);if(index>0)observer.observe(slot);});}
-  else if(documentPdf.numPages>1){for(let n=2;n<=documentPdf.numPages;n++)await renderPage(n,slots[n-1]);}
- }catch(error){status.textContent=(error&&error.message?error.message:"PDF could not be displayed.")+" Please check your connection and try again.";throw error;}
+  documentPdf=await pdfjs.getDocument({...source,isEvalSupported:false,disableAutoFetch:false,disableStream:false,rangeChunkSize:262144}).promise;
+  const availableWidth=Math.max(280,Math.min(container.clientWidth||900,1100));
+  const ratio=Math.min(2.5,Math.max(1,window.devicePixelRatio||1));
+  const slots=[];
+  for(let n=1;n<=documentPdf.numPages;n++){
+   const slot=document.createElement("div");slot.className="media-pdf-page-slot";slot.dataset.pageNumber=String(n);
+   slot.innerHTML='<div class="pdf-page-placeholder"><span>Page '+n+'</span><span class="pdf-page-placeholder-line"></span></div>';
+   pages.append(slot);slots.push(slot);
+  }
+  const renderPage=async(pageNumber,slot)=>{
+   if(slot.dataset.rendered==="yes"||slot.dataset.rendered==="loading")return;
+   slot.dataset.rendered="loading";
+   try{
+    const page=await documentPdf.getPage(pageNumber);
+    const base=page.getViewport({scale:1});
+    const scale=Math.max(.25,(availableWidth-24)/base.width);
+    const viewport=page.getViewport({scale});
+    const canvas=document.createElement("canvas");canvas.className="media-pdf-page";
+    canvas.setAttribute("role","img");canvas.setAttribute("aria-label",mediaTitle+" page "+pageNumber);
+    canvas.width=Math.ceil(viewport.width*ratio);canvas.height=Math.ceil(viewport.height*ratio);
+    canvas.style.width=Math.ceil(viewport.width)+"px";canvas.style.height=Math.ceil(viewport.height)+"px";
+    const context=canvas.getContext("2d",{alpha:false});
+    context.setTransform(ratio,0,0,ratio,0,0);
+    slot.replaceChildren(canvas);
+    await page.render({canvasContext:context,viewport}).promise;
+    page.cleanup();slot.dataset.rendered="yes";
+   }catch(error){slot.textContent="Page "+pageNumber+" could not be displayed. Tap to retry.";slot.dataset.rendered="error";throw error;}
+  };
+  status.innerHTML='<span class="pdf-reader-check" aria-hidden="true">✓</span><span>'+documentPdf.numPages+' page'+(documentPdf.numPages===1?'':'s')+' · Ready to read</span>';
+  await renderPage(1,slots[0]);
+  status.classList.add("is-ready");
+  if(documentPdf.numPages>1&&"IntersectionObserver" in window){
+   const observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){const slot=entry.target;renderPage(Number(slot.dataset.pageNumber),slot).catch(()=>{});observer.unobserve(slot);}},{root:container,rootMargin:"900px 0px"});
+   slots.slice(1).forEach(slot=>observer.observe(slot));
+  }else if(documentPdf.numPages>1){
+   for(let n=2;n<=documentPdf.numPages;n++)renderPage(n,slots[n-1]).catch(()=>{});
+  }
+  container.addEventListener("click",event=>{const slot=event.target.closest(".media-pdf-page-slot");if(slot&&slot.dataset.rendered==="error")renderPage(Number(slot.dataset.pageNumber),slot).catch(()=>{});});
+ }catch(error){
+  status.classList.add("is-error");status.textContent=(error&&error.message?error.message:"The PDF could not be opened.")+" Check your connection and tap Close to try again.";
+  throw error;
+ }
 }
+
+// Warm the PDF renderer while the lesson screen is idle so opening a document does not wait for the library download.
+if("requestIdleCallback" in window){window.requestIdleCallback(()=>loadPdfJsLibrary().catch(()=>{}),{timeout:1800});}
+else{window.addEventListener("load",()=>loadPdfJsLibrary().catch(()=>{}),{once:true});}
+
 async function requestSecureLessonMedia(mediaUrl,courseId,mediaType){
  if(!currentUser)throw new Error("Please sign in to open this lesson file.");
  let parsed;try{parsed=new URL(mediaUrl);}catch(_){throw new Error("This lesson file link is invalid.");}
@@ -4318,6 +4352,25 @@ window.MTRLanguage={get:()=>language,set:setLanguage};
   body{padding-bottom:calc(91px + env(safe-area-inset-bottom,0px))!important}
 }
 @media(min-width:1000px){#mobileBottomNav{display:none!important}}
+
+/* Professional PDF reading experience */
+.media-lightbox:has(.media-pdf-container){padding:0;align-items:stretch;background:#071426f5;}
+.media-lightbox:has(.media-pdf-container) .media-lightbox-inner{width:100%;max-width:100%;height:100%;max-height:100%;gap:0;background:#0d1c30;overflow:hidden;}
+.media-lightbox:has(.media-pdf-container) .media-lightbox-close{align-self:flex-end;position:relative;z-index:2;margin:12px 14px 0;padding:10px 17px;border-radius:24px;background:#1768d8;color:#fff;}
+.media-lightbox:has(.media-pdf-container) .media-lightbox-title{padding:4px 18px 12px;font-size:19px;line-height:1.35;text-align:left;color:#f4f8ff;}
+.media-lightbox:has(.media-pdf-container) .media-pdf-container{flex:1;min-height:0;max-height:none;width:100%;padding:14px 10px 28px;border-radius:0;background:#e8edf4;overflow:auto;overscroll-behavior:contain;}
+.media-pdf-pages{width:100%;gap:16px;padding-bottom:24px;}
+.media-pdf-page-slot{width:100%;max-width:920px;min-height:160px;margin:0 auto;display:flex;align-items:center;justify-content:center;background:#fff;border-radius:3px;box-shadow:0 5px 18px #12233a24;overflow:hidden;}
+.media-pdf-page{display:block;max-width:100%;height:auto!important;background:#fff;box-shadow:0 2px 12px #10243a20;border-radius:2px;}
+.pdf-reader-status{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:center;gap:10px;margin:0 auto 14px;padding:12px 16px;max-width:920px;border:1px solid #d3dfed;border-radius:12px;background:#fff;color:#38516d;font-size:13px;font-weight:600;box-shadow:0 3px 12px #10243a12;}
+.pdf-reader-status.is-ready{color:#17634f;}
+.pdf-reader-status.is-error{color:#a12f43;white-space:normal;text-align:center;}
+.pdf-reader-spinner{width:17px;height:17px;border:2px solid #cbd8e7;border-top-color:#1768d8;border-radius:50%;animation:pdfReaderSpin .8s linear infinite;}
+.pdf-reader-check{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#dcf5e9;color:#17634f;}
+.pdf-page-placeholder{display:flex;flex-direction:column;align-items:center;gap:14px;width:100%;padding:28px;color:#8293a8;font-size:13px;}
+.pdf-page-placeholder-line{width:68%;height:5px;border-radius:5px;background:#edf1f6;}
+@keyframes pdfReaderSpin{to{transform:rotate(360deg)}}
+@media(max-width:600px){.media-lightbox:has(.media-pdf-container) .media-lightbox-title{font-size:17px;padding:2px 14px 10px}.media-lightbox:has(.media-pdf-container) .media-pdf-container{padding:10px 6px 22px}.media-pdf-pages{gap:12px}}
 </style>
 
 </body>
