@@ -4085,11 +4085,14 @@ if(action==="view-media"||action==="open-secure-media"){
   const viewer=document.createElement("div");
   viewer.id="lessonMediaViewer";viewer.className="media-lightbox";
   const inner=document.createElement("div");inner.className="media-lightbox-inner";
-  const close=document.createElement("button");close.type="button";close.className="media-lightbox-close";close.textContent="✕ Close";
+  const toolbar=document.createElement("div");toolbar.className="pdf-reader-header";
+  const brand=document.createElement("div");brand.className="pdf-reader-brand";
+  brand.innerHTML='<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M4 9c7-3 14-1 20 4v28C18 36 11 34 4 37zM44 9c-7-3-14-1-20 4v28c6-5 13-7 20-4zM24 13v28" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="pdf-reader-divider"></span>';
+  const heading=document.createElement("h3");heading.className="media-lightbox-title";heading.textContent=mediaTitle;
+  const close=document.createElement("button");close.type="button";close.className="media-lightbox-close";close.innerHTML='<span class="pdf-close-icon" aria-hidden="true">×</span><span>Close</span>';
   const cleanup=()=>{const audio=inner.querySelector("audio");if(audio){audio.pause();if(audio.dataset.secureObjectUrl)URL.revokeObjectURL(audio.dataset.secureObjectUrl);}if(typeof mediaUrl==="string"&&mediaUrl.startsWith("blob:"))URL.revokeObjectURL(mediaUrl);viewer.remove();};
   close.addEventListener("click",cleanup);
-  const heading=document.createElement("h3");heading.className="media-lightbox-title";heading.textContent=mediaTitle;
-  inner.append(close,heading);
+  toolbar.append(brand,heading,close);inner.append(toolbar);
   if(mediaType==="image"){
     const img=document.createElement("img");img.className="media-lightbox-content";img.src=mediaUrl;img.alt=mediaTitle;inner.append(img);
   }else if(mediaType==="video"){
@@ -4371,6 +4374,26 @@ window.MTRLanguage={get:()=>language,set:setLanguage};
 .pdf-page-placeholder-line{width:68%;height:5px;border-radius:5px;background:#edf1f6;}
 @keyframes pdfReaderSpin{to{transform:rotate(360deg)}}
 @media(max-width:600px){.media-lightbox:has(.media-pdf-container) .media-lightbox-title{font-size:17px;padding:2px 14px 10px}.media-lightbox:has(.media-pdf-container) .media-pdf-container{padding:10px 6px 22px}.media-pdf-pages{gap:12px}}
+
+/* Match the supplied Mobile Tech Room PDF reader reference */
+.media-lightbox:has(.media-pdf-container){padding:0;align-items:stretch;justify-content:stretch;background:#dce8fa;}
+.media-lightbox:has(.media-pdf-container) .media-lightbox-inner{width:100%;max-width:none;height:100%;max-height:100%;gap:0;background:#dce8fa;overflow:hidden;}
+.pdf-reader-header{flex:0 0 auto;min-height:82px;box-sizing:border-box;display:flex;align-items:center;gap:18px;padding:10px 22px;background:linear-gradient(105deg,#061b37 0%,#063b50 58%,#007d83 100%);border-bottom:3px solid #19d5ce;box-shadow:0 5px 20px #05264b45;color:#fff;}
+.pdf-reader-brand{display:flex;align-items:center;gap:18px;flex:0 0 auto;}
+.pdf-reader-brand svg{width:44px;height:44px;color:#fff;}
+.pdf-reader-divider{width:2px;height:42px;background:#18c7d0;opacity:.8;}
+.media-lightbox:has(.media-pdf-container) .media-lightbox-title{flex:1;min-width:0;margin:0;padding:0;text-align:left;color:#fff;font-size:clamp(16px,2.8vw,25px);font-weight:750;line-height:1.25;overflow-wrap:anywhere;}
+.media-lightbox:has(.media-pdf-container) .media-lightbox-close{flex:0 0 auto;align-self:center;display:flex;align-items:center;justify-content:center;gap:9px;margin:0;padding:8px 18px;min-width:132px;min-height:56px;border:2px solid #27e8ec;border-radius:40px;background:linear-gradient(110deg,#0a4560,#07334e);box-shadow:0 0 16px #22dbe977,inset 0 0 8px #5cf5ed22;color:#fff;font-size:18px;font-weight:700;}
+.pdf-close-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#f5fbff;color:#0b3855;font-size:30px;line-height:28px;font-weight:500;}
+.media-lightbox:has(.media-pdf-container) .media-pdf-container{flex:1;min-height:0;max-height:none;width:100%;padding:14px 8px 28px;border-radius:0;background:linear-gradient(180deg,#e4edfc 0%,#dce8fa 100%);overflow:auto;overscroll-behavior:contain;}
+.media-pdf-pages{width:100%;gap:14px;padding-bottom:24px;}
+.media-pdf-page-slot{width:100%;max-width:1100px;min-height:160px;margin:0 auto;display:flex;align-items:center;justify-content:center;background:#fff;border-radius:18px;box-shadow:0 5px 18px #19365c18;overflow:hidden;}
+.media-pdf-page{display:block;max-width:100%;height:auto!important;background:#fff;box-shadow:none;border-radius:0;}
+.pdf-reader-status{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:center;gap:12px;margin:0 auto 14px;width:100%;max-width:1100px;box-sizing:border-box;padding:17px 16px;border:1px solid #e5eaf1;border-radius:17px;background:#fff;color:#174f43;font-size:clamp(14px,2.4vw,22px);font-weight:750;box-shadow:0 4px 14px #17385b18;}
+.pdf-reader-status.is-ready{color:#145b49;}
+.pdf-reader-check{width:40px;height:40px;font-size:23px;background:#49d58a;color:white;}
+@media(max-width:600px){.pdf-reader-header{min-height:68px;gap:10px;padding:8px 12px}.pdf-reader-brand{gap:10px}.pdf-reader-brand svg{width:34px;height:34px}.pdf-reader-divider{height:34px}.media-lightbox:has(.media-pdf-container) .media-lightbox-title{font-size:clamp(14px,4vw,18px)}.media-lightbox:has(.media-pdf-container) .media-lightbox-close{min-width:96px;min-height:44px;padding:5px 10px;gap:6px;font-size:14px}.pdf-close-icon{width:27px;height:27px;font-size:24px;line-height:24px}.media-lightbox:has(.media-pdf-container) .media-pdf-container{padding:10px 5px 20px}.media-pdf-pages{gap:10px}.pdf-reader-status{padding:12px 10px}.pdf-reader-check{width:30px;height:30px;font-size:18px}}
+@media(max-width:360px){.pdf-reader-header{gap:7px;padding-inline:8px}.pdf-reader-brand{gap:7px}.pdf-reader-brand svg{width:29px;height:29px}.media-lightbox:has(.media-pdf-container) .media-lightbox-close{min-width:82px;padding-inline:7px}}
 </style>
 
 </body>
