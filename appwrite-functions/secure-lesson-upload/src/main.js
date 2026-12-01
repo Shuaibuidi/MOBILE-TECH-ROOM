@@ -338,7 +338,7 @@ async function handleMedia({ req, res, log, error }) {
       "X-Content-Type-Options": "nosniff"
     };
     const contentLength = upstream.headers.get("content-length");
-    if (contentLength && /^\\d+$/.test(contentLength)) responseHeaders["Content-Length"] = contentLength;
+    if (contentLength && /^\d+$/.test(contentLength)) responseHeaders["Content-Length"] = contentLength;
     const contentRange = upstream.headers.get("content-range");
     if (contentRange) responseHeaders["Content-Range"] = contentRange;
     responseHeaders["Accept-Ranges"] = upstream.headers.get("accept-ranges") || "bytes";
