@@ -2322,48 +2322,40 @@ async function loadPdfJsLibrary(){
   try{return await window.__mtrPdfJsLoading;}catch(error){window.__mtrPdfJsLoading=null;throw error;}
 }
 
-async function renderLessonPdf(pdfUrl,container,mediaTitle){
- const status=document.createElement('p');status.className='muted';status.style.cssText='text-align:center;color:#fff;padding:16px';status.textContent='Opening PDF…';
- const pages=document.createElement('div');pages.className='media-pdf-pages';container.append(status,pages);let documentPdf=null;
+async function renderLessonPdf(pdfSource,container,mediaTitle){
+ const status=document.createElement("p");status.className="muted";status.style.cssText="text-align:center;color:#fff;padding:16px";status.textContent="Opening PDF…";
+ const pages=document.createElement("div");pages.className="media-pdf-pages";container.append(status,pages);let documentPdf=null;
  try{
-  const response=await fetch(pdfUrl);if(!response.ok)throw new Error('The PDF file could not be opened.');
-  const bytes=new Uint8Array(await response.arrayBuffer());if(!bytes.length)throw new Error('The PDF file is empty.');
-  const pdfjs=await loadPdfJsLibrary();pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  documentPdf=await pdfjs.getDocument({data:bytes,disableWorker:true,isEvalSupported:false}).promise;status.textContent='Opening first page…';
-  const availableWidth=Math.max(260,Math.min(container.clientWidth||900,1000)),ratio=Math.min(2,window.devicePixelRatio||1);
-  const renderPage=async(pageNumber,slot)=>{if(slot.dataset.rendered==='yes')return;slot.dataset.rendered='yes';try{
-   const page=await documentPdf.getPage(pageNumber),base=page.getViewport({scale:1}),scale=Math.min(2.2,Math.max(.7,(availableWidth-12)/base.width)),viewport=page.getViewport({scale});
-   const canvas=document.createElement('canvas');canvas.className='media-pdf-page';canvas.setAttribute('role','img');canvas.setAttribute('aria-label',mediaTitle+' page '+pageNumber);
-   canvas.width=Math.floor(viewport.width*ratio);canvas.height=Math.floor(viewport.height*ratio);canvas.style.width=Math.floor(viewport.width)+'px';canvas.style.height=Math.floor(viewport.height)+'px';
-   const context=canvas.getContext('2d',{alpha:false});context.setTransform(ratio,0,0,ratio,0,0);slot.replaceChildren(canvas);await page.render({canvasContext:context,viewport}).promise;page.cleanup();
-  }catch(error){slot.textContent='Page '+pageNumber+' could not be displayed.';slot.dataset.rendered='error';throw error;}};
-  const slots=[];for(let n=1;n<=documentPdf.numPages;n++){const slot=document.createElement('div');slot.className='media-pdf-page-slot';slot.style.cssText='min-height:220px;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;color:#52647a';slot.textContent='Loading page '+n+'…';pages.append(slot);slots.push(slot);}
-  await renderPage(1,slots[0]);status.textContent=documentPdf.numPages>1?'PDF opened. Scroll to load the remaining pages.':'';if(!status.textContent)status.remove();
-  if(documentPdf.numPages>1&&'IntersectionObserver' in window){const observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){const slot=entry.target;renderPage(Number(slot.dataset.pageNumber),slot).catch(()=>{});observer.unobserve(slot);}},{root:container,rootMargin:'700px 0px'});slots.forEach((slot,index)=>{slot.dataset.pageNumber=String(index+1);if(index>0)observer.observe(slot);});}
+  const pdfjs=await loadPdfJsLibrary();pdfjs.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  const source=typeof pdfSource==="string"?{url:pdfSource}:{url:pdfSource.url,httpHeaders:{Authorization:"Bearer "+pdfSource.token},withCredentials:false};
+  documentPdf=await pdfjs.getDocument({...source,isEvalSupported:false,disableAutoFetch:true,rangeChunkSize:65536}).promise;
+  status.textContent="Opening first page…";
+  const availableWidth=Math.max(260,Math.min(container.clientWidth||900,1000)),ratio=Math.min(1.5,window.devicePixelRatio||1);
+  const renderPage=async(pageNumber,slot)=>{if(slot.dataset.rendered==="yes"||slot.dataset.rendered==="loading")return;slot.dataset.rendered="loading";try{
+   const page=await documentPdf.getPage(pageNumber),base=page.getViewport({scale:1}),scale=Math.min(1.8,Math.max(.7,(availableWidth-12)/base.width)),viewport=page.getViewport({scale});
+   const canvas=document.createElement("canvas");canvas.className="media-pdf-page";canvas.setAttribute("role","img");canvas.setAttribute("aria-label",mediaTitle+" page "+pageNumber);
+   canvas.width=Math.floor(viewport.width*ratio);canvas.height=Math.floor(viewport.height*ratio);canvas.style.width=Math.floor(viewport.width)+"px";canvas.style.height=Math.floor(viewport.height)+"px";
+   const context=canvas.getContext("2d",{alpha:false});context.setTransform(ratio,0,0,ratio,0,0);slot.replaceChildren(canvas);await page.render({canvasContext:context,viewport}).promise;page.cleanup();slot.dataset.rendered="yes";
+  }catch(error){slot.textContent="Page "+pageNumber+" could not be displayed.";slot.dataset.rendered="error";throw error;}};
+  const slots=[];for(let n=1;n<=documentPdf.numPages;n++){const slot=document.createElement("div");slot.className="media-pdf-page-slot";slot.style.cssText="min-height:220px;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;color:#52647a";slot.textContent="Scroll to load page "+n;pages.append(slot);slots.push(slot);}
+  await renderPage(1,slots[0]);status.textContent=documentPdf.numPages>1?"PDF opened. Scroll to load the remaining pages.":"";if(!status.textContent)status.remove();
+  if(documentPdf.numPages>1&&"IntersectionObserver" in window){const observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){const slot=entry.target;renderPage(Number(slot.dataset.pageNumber),slot).catch(()=>{});observer.unobserve(slot);}},{root:container,rootMargin:"500px 0px"});slots.forEach((slot,index)=>{slot.dataset.pageNumber=String(index+1);if(index>0)observer.observe(slot);});}
   else if(documentPdf.numPages>1){for(let n=2;n<=documentPdf.numPages;n++)await renderPage(n,slots[n-1]);}
- }catch(error){status.textContent=(error&&error.message?error.message:'PDF could not be displayed.')+' Please check your connection and try again.';throw error;}
+ }catch(error){status.textContent=(error&&error.message?error.message:"PDF could not be displayed.")+" Please check your connection and try again.";throw error;}
 }
-async function requestSecureLessonMedia(mediaUrl,courseId){
-  if(!currentUser)throw new Error("Please sign in to open this lesson file.");
-  let parsed;
-  try{parsed=new URL(mediaUrl);}catch(_){throw new Error("This lesson file link is invalid.");}
-  if(!parsed.hostname.endsWith(".appwrite.io")&&!parsed.hostname.endsWith(".appwrite.network"))return mediaUrl;
-  const match=parsed.pathname.match(/\/files\/([^/]+)\/(?:view|download)$/);
-  if(!match)throw new Error("The Appwrite lesson file link is invalid.");
-  const fileId=decodeURIComponent(match[1]);
-  const token=await currentUser.getIdToken();
-  const endpoint="https://starter-function-9cke.sgp.appwrite.run";
-  const query=new URLSearchParams({fileId,courseId,stream:"1"});
-  const response=await fetch(endpoint+"?"+query.toString(),{method:"GET",headers:{Authorization:"Bearer "+token}});
-  if(!response.ok){
-    let data={};try{data=await response.json();}catch(_){}
-    throw new Error(data.error||"This lesson file could not be opened.");
-  }
-  const blob=await response.blob();
-  if(!blob.size)throw new Error("The lesson file is empty or unavailable.");
-  return URL.createObjectURL(blob);
+async function requestSecureLessonMedia(mediaUrl,courseId,mediaType){
+ if(!currentUser)throw new Error("Please sign in to open this lesson file.");
+ let parsed;try{parsed=new URL(mediaUrl);}catch(_){throw new Error("This lesson file link is invalid.");}
+ if(!parsed.hostname.endsWith(".appwrite.io")&&!parsed.hostname.endsWith(".appwrite.network"))return mediaUrl;
+ const match=parsed.pathname.match(/\/files\/([^/]+)\/(?:view|download)$/);if(!match)throw new Error("The Appwrite lesson file link is invalid.");
+ const fileId=decodeURIComponent(match[1]),token=await currentUser.getIdToken(),endpoint="https://starter-function-9cke.sgp.appwrite.run";
+ const query=new URLSearchParams({fileId,courseId,mediaUrl});
+ if(mediaType==="pdf")return {url:endpoint+"?"+query.toString(),token};
+ const response=await fetch(endpoint+"?"+query.toString(),{method:"GET",headers:{Authorization:"Bearer "+token}});
+ if(!response.ok){let data={};try{data=await response.json();}catch(_){}throw new Error(data.error||"This lesson file could not be opened.");}
+ const blob=await response.blob();if(!blob.size)throw new Error("The lesson file is empty or unavailable.");
+ return URL.createObjectURL(blob);
 }
-
 
 async function streamSecureLessonAudio(mediaUrl, courseId, audio) {
   if (!currentUser) throw new Error("Please sign in to open this lesson file.");
@@ -4038,7 +4030,7 @@ page.innerHTML="<div class='panel'>Loading lessons...</div>";
 try{
 const snap=await getDocs(collection(db,"courses",courseId,"lessons"));
 
-const lessons=snap.docs.map(d=>({id:d.id,...d.data()})).filter(lesson=>lesson.type==='pdf'&&!!lesson.mediaUrl).sort((a,b)=>{const at=a.createdAt?.toMillis?.()??0,bt=b.createdAt?.toMillis?.()??0;return at-bt;});
+const lessons=snap.docs.map(d=>({id:d.id,...d.data()})).filter(lesson=>['pdf','video','audio','image'].includes(lesson.type)&&!!lesson.mediaUrl).sort((a,b)=>{const at=a.createdAt?.toMillis?.()??0,bt=b.createdAt?.toMillis?.()??0;return at-bt;});
 const renderReferenceMedia=(lesson)=>{
   const type=lesson.type||"written", url=lesson.mediaUrl||"", title=lesson.title||"Lesson media";
   if(!url||!["video","audio","image","pdf"].includes(type))return "";
@@ -4382,14 +4374,15 @@ if(action==="view-media"||action==="open-secure-media"){
   const mediaType=b.dataset.mediaType||"",mediaTitle=b.dataset.mediaTitle||"Lesson media";
   const secureAudio=action==="open-secure-media"&&mediaType==="audio";
   const courseId=b.dataset.courseId||selectedCourse?.id||"";
-  if(action==="open-secure-media"&&!secureAudio)mediaUrl=await requestSecureLessonMedia(mediaUrl,courseId);
-  if(!/^(https:\/\/.+|blob:)/i.test(mediaUrl)){appMessage("This media link is not valid.","error");return;}
+  let securePdfSource=null;
+  if(action==="open-secure-media"&&!secureAudio){const secured=await requestSecureLessonMedia(mediaUrl,courseId,mediaType);if(mediaType==="pdf"&&secured&&typeof secured==="object")securePdfSource=secured;else mediaUrl=secured;}
+  if(!securePdfSource&&!/^(https:\/\/.+|blob:)/i.test(mediaUrl)){appMessage("This media link is not valid.","error");return;}
   document.getElementById("lessonMediaViewer")?.remove();
   const viewer=document.createElement("div");
   viewer.id="lessonMediaViewer";viewer.className="media-lightbox";
   const inner=document.createElement("div");inner.className="media-lightbox-inner";
   const close=document.createElement("button");close.type="button";close.className="media-lightbox-close";close.textContent="✕ Close";
-  const cleanup=()=>{const audio=inner.querySelector("audio");if(audio){audio.pause();if(audio.dataset.secureObjectUrl)URL.revokeObjectURL(audio.dataset.secureObjectUrl);}if(mediaUrl.startsWith("blob:"))URL.revokeObjectURL(mediaUrl);viewer.remove();};
+  const cleanup=()=>{const audio=inner.querySelector("audio");if(audio){audio.pause();if(audio.dataset.secureObjectUrl)URL.revokeObjectURL(audio.dataset.secureObjectUrl);}if(typeof mediaUrl==="string"&&mediaUrl.startsWith("blob:"))URL.revokeObjectURL(mediaUrl);viewer.remove();};
   close.addEventListener("click",cleanup);
   const heading=document.createElement("h3");heading.className="media-lightbox-title";heading.textContent=mediaTitle;
   inner.append(close,heading);
@@ -4407,7 +4400,7 @@ if(action==="view-media"||action==="open-secure-media"){
   }else if(mediaType==="pdf"){
     const pdfContainer=document.createElement("div");pdfContainer.className="media-pdf-container";pdfContainer.setAttribute("aria-label",mediaTitle);
     inner.append(pdfContainer);
-    renderLessonPdf(mediaUrl,pdfContainer,mediaTitle).catch(error=>console.warn("Lesson PDF rendering failed:",error));
+    renderLessonPdf(securePdfSource||mediaUrl,pdfContainer,mediaTitle).catch(error=>console.warn("Lesson PDF rendering failed:",error));
   }
   viewer.append(inner);viewer.addEventListener("click",event=>{if(event.target===viewer)cleanup();});
   document.body.append(viewer);
