@@ -2323,52 +2323,26 @@ async function loadPdfJsLibrary(){
 }
 
 async function renderLessonPdf(pdfUrl,container,mediaTitle){
-  const status=document.createElement("p");
-  status.className="muted";
-  status.style.cssText="text-align:center;color:#fff;padding:16px";
-  status.textContent="Loading PDF…";
-  const pages=document.createElement("div");
-  pages.className="media-pdf-pages";
-  container.append(status,pages);
-  try{
-    const response=await fetch(pdfUrl);
-    if(!response.ok)throw new Error("The PDF file could not be downloaded.");
-    const bytes=new Uint8Array(await response.arrayBuffer());
-    if(!bytes.length)throw new Error("The PDF file is empty.");
-    const pdfjs=await loadPdfJsLibrary();
-    pdfjs.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-    const documentPdf=await pdfjs.getDocument({data:bytes,disableWorker:true,isEvalSupported:false}).promise;
-    status.textContent="Rendering "+documentPdf.numPages+" page(s)…";
-    for(let pageNumber=1;pageNumber<=documentPdf.numPages;pageNumber++){
-      const page=await documentPdf.getPage(pageNumber);
-      const base=page.getViewport({scale:1});
-      const availableWidth=Math.max(260,Math.min(container.clientWidth||900,1000));
-      const scale=Math.min(2.2,Math.max(0.7,(availableWidth-12)/base.width));
-      const viewport=page.getViewport({scale});
-      const ratio=Math.min(2,window.devicePixelRatio||1);
-      const canvas=document.createElement("canvas");
-      canvas.className="media-pdf-page";
-      canvas.setAttribute("role","img");
-      canvas.setAttribute("aria-label",mediaTitle+" page "+pageNumber);
-      canvas.width=Math.floor(viewport.width*ratio);
-      canvas.height=Math.floor(viewport.height*ratio);
-      canvas.style.width=Math.floor(viewport.width)+"px";
-      canvas.style.height=Math.floor(viewport.height)+"px";
-      const context=canvas.getContext("2d",{alpha:false});
-      context.setTransform(ratio,0,0,ratio,0,0);
-      pages.append(canvas);
-      await page.render({canvasContext:context,viewport}).promise;
-      status.textContent="Loading page "+pageNumber+" of "+documentPdf.numPages+"…";
-    }
-    status.remove();
-    documentPdf.cleanup();
-  }catch(error){
-    status.textContent=(error&&error.message?error.message:"PDF could not be displayed.")+" You can try downloading the file instead.";
-    // Student viewer intentionally has no download or print controls.
-    throw error;
-  }
+ const status=document.createElement('p');status.className='muted';status.style.cssText='text-align:center;color:#fff;padding:16px';status.textContent='Opening PDF…';
+ const pages=document.createElement('div');pages.className='media-pdf-pages';container.append(status,pages);let documentPdf=null;
+ try{
+  const response=await fetch(pdfUrl);if(!response.ok)throw new Error('The PDF file could not be opened.');
+  const bytes=new Uint8Array(await response.arrayBuffer());if(!bytes.length)throw new Error('The PDF file is empty.');
+  const pdfjs=await loadPdfJsLibrary();pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  documentPdf=await pdfjs.getDocument({data:bytes,disableWorker:true,isEvalSupported:false}).promise;status.textContent='Opening first page…';
+  const availableWidth=Math.max(260,Math.min(container.clientWidth||900,1000)),ratio=Math.min(2,window.devicePixelRatio||1);
+  const renderPage=async(pageNumber,slot)=>{if(slot.dataset.rendered==='yes')return;slot.dataset.rendered='yes';try{
+   const page=await documentPdf.getPage(pageNumber),base=page.getViewport({scale:1}),scale=Math.min(2.2,Math.max(.7,(availableWidth-12)/base.width)),viewport=page.getViewport({scale});
+   const canvas=document.createElement('canvas');canvas.className='media-pdf-page';canvas.setAttribute('role','img');canvas.setAttribute('aria-label',mediaTitle+' page '+pageNumber);
+   canvas.width=Math.floor(viewport.width*ratio);canvas.height=Math.floor(viewport.height*ratio);canvas.style.width=Math.floor(viewport.width)+'px';canvas.style.height=Math.floor(viewport.height)+'px';
+   const context=canvas.getContext('2d',{alpha:false});context.setTransform(ratio,0,0,ratio,0,0);slot.replaceChildren(canvas);await page.render({canvasContext:context,viewport}).promise;page.cleanup();
+  }catch(error){slot.textContent='Page '+pageNumber+' could not be displayed.';slot.dataset.rendered='error';throw error;}};
+  const slots=[];for(let n=1;n<=documentPdf.numPages;n++){const slot=document.createElement('div');slot.className='media-pdf-page-slot';slot.style.cssText='min-height:220px;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;color:#52647a';slot.textContent='Loading page '+n+'…';pages.append(slot);slots.push(slot);}
+  await renderPage(1,slots[0]);status.textContent=documentPdf.numPages>1?'PDF opened. Scroll to load the remaining pages.':'';if(!status.textContent)status.remove();
+  if(documentPdf.numPages>1&&'IntersectionObserver' in window){const observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){const slot=entry.target;renderPage(Number(slot.dataset.pageNumber),slot).catch(()=>{});observer.unobserve(slot);}},{root:container,rootMargin:'700px 0px'});slots.forEach((slot,index)=>{slot.dataset.pageNumber=String(index+1);if(index>0)observer.observe(slot);});}
+  else if(documentPdf.numPages>1){for(let n=2;n<=documentPdf.numPages;n++)await renderPage(n,slots[n-1]);}
+ }catch(error){status.textContent=(error&&error.message?error.message:'PDF could not be displayed.')+' Please check your connection and try again.';throw error;}
 }
-
 async function requestSecureLessonMedia(mediaUrl,courseId){
   if(!currentUser)throw new Error("Please sign in to open this lesson file.");
   let parsed;
@@ -3907,10 +3881,28 @@ function bindLessonFormControls({accessId=null,priceFieldId=null,priceId=null,ty
 
 function bindRichTextEditor(editorId,toolbarId){const editor=$(editorId),toolbar=$(toolbarId);if(!editor||!toolbar)return;toolbar.querySelectorAll('[data-rich-command],[data-rich-link],[data-rich-image],[data-rich-table]').forEach(button=>{button.addEventListener('mousedown',e=>e.preventDefault());button.onclick=()=>{editor.focus();if(button.dataset.richLink){const url=prompt('Paste the full website link (https://...)');if(!url)return;let parsed;try{parsed=new URL(url.trim());}catch(_){alert('Please enter a valid web link starting with https://');return;}if(!['http:','https:'].includes(parsed.protocol)){alert('Only http:// and https:// links are allowed.');return;}document.execCommand('createLink',false,parsed.href);return;}if(button.dataset.richImage){const url=prompt('Paste an image URL (https://...)');if(!url)return;let parsed;try{parsed=new URL(url.trim());}catch(_){alert('Please enter a valid image URL.');return;}if(!['http:','https:'].includes(parsed.protocol)){alert('Only http:// and https:// links are allowed.');return;}document.execCommand('insertHTML',false,'<p><img src="'+parsed.href.replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'" alt="Lesson image" style="max-width:100%;height:auto"></p>');return;}if(button.dataset.richTable){const rows=Math.min(12,Math.max(1,Number(prompt('Number of rows (1-12):','3'))||3));const cols=Math.min(8,Math.max(1,Number(prompt('Number of columns (1-8):','3'))||3));let table='<table border="1" style="border-collapse:collapse;width:100%"><tbody>';for(let r=0;r<rows;r++){table+='<tr>';for(let c=0;c<cols;c++)table+='<td style="padding:8px;border:1px solid #777">&nbsp;</td>';table+='</tr>';}table+='</tbody></table><p></p>';document.execCommand('insertHTML',false,table);return;}document.execCommand(button.dataset.richCommand,false,null);};});const bindSelect=(id,command)=>{const el=$(id);if(el)el.onchange=()=>{editor.focus();document.execCommand(command,false,el.value);};};bindSelect(toolbarId+'Style','formatBlock');bindSelect(toolbarId+'Font','fontName');bindSelect(toolbarId+'Size','fontSize');const color=$(toolbarId+'Color'),highlight=$(toolbarId+'Highlight');if(color)color.oninput=()=>{editor.focus();document.execCommand('foreColor',false,color.value);};if(highlight)highlight.oninput=()=>{editor.focus();document.execCommand('hiliteColor',false,highlight.value);};}
 function richEditorToolbar(prefix){return '<div class="editor-toolbar" id="'+prefix+'Toolbar"><select id="'+prefix+'ToolbarStyle"><option value="P">Paragraph</option><option value="H1">Title</option><option value="H2">Heading</option><option value="H3">Small heading</option><option value="BLOCKQUOTE">Quote</option></select><select id="'+prefix+'ToolbarFont"><option value="Arial">Arial</option><option value="Georgia">Georgia</option><option value="Times New Roman">Times New Roman</option><option value="Verdana">Verdana</option><option value="Tahoma">Tahoma</option><option value="Courier New">Courier New</option></select><select id="'+prefix+'ToolbarSize"><option value="2">Small</option><option value="3" selected>Normal</option><option value="4">Large</option><option value="5">Extra large</option><option value="6">Very large</option><option value="7">Huge</option></select><button type="button" class="secondary" data-rich-command="bold"><b>B</b></button><button type="button" class="secondary" data-rich-command="italic"><i>I</i></button><button type="button" class="secondary" data-rich-command="underline"><u>U</u></button><button type="button" class="secondary" data-rich-command="strikeThrough">S̶</button><button type="button" class="secondary" data-rich-command="insertUnorderedList">• List</button><button type="button" class="secondary" data-rich-command="insertOrderedList">1. List</button><button type="button" class="secondary" data-rich-command="justifyLeft">Left</button><button type="button" class="secondary" data-rich-command="justifyCenter">Center</button><button type="button" class="secondary" data-rich-command="justifyRight">Right</button><button type="button" class="secondary" data-rich-command="justifyFull">Justify</button><button type="button" class="secondary" data-rich-link="1">Link</button><button type="button" class="secondary" data-rich-image="1">Image URL</button><button type="button" class="secondary" data-rich-table="1">Insert Table</button><button type="button" class="secondary" data-rich-command="insertHorizontalRule">Line</button><label class="muted">Text</label><input id="'+prefix+'ToolbarColor" type="color" value="#202938"><label class="muted">Highlight</label><input id="'+prefix+'ToolbarHighlight" type="color" value="#fff2a8"></div>';}
+async function deleteWrittenTestLessons(){
+ if(!isAdmin()||localStorage.getItem('mtr_written_lessons_cleaned_v1')==='yes')return 0;
+ let removed=0;
+ for(const course of courses){
+  const snap=await getDocs(collection(db,'courses',course.id,'lessons'));
+  for(const item of snap.docs){
+   const lesson=item.data()||{};
+   const written=lesson.type==='written'||(!lesson.type&&!lesson.mediaUrl&&typeof lesson.content==='string'&&lesson.content.trim());
+   if(written&&!lesson.mediaUrl){await deleteDoc(doc(db,'courses',course.id,'lessons',item.id));removed++;}
+  }
+ }
+ localStorage.setItem('mtr_written_lessons_cleaned_v1','yes');
+ return removed;
+}
 async function renderCourses(){
 page.innerHTML="<div class='panel'>Loading courses...</div>";
 try{
  await loadCourses();
+ if(isAdmin()){
+  try{const removed=await deleteWrittenTestLessons();if(removed)appMessage(removed+' old written test lesson(s) permanently deleted.','success');}
+  catch(cleanupError){localStorage.removeItem('mtr_written_lessons_cleaned_v1');appMessage('Could not finish deleting old written lessons: '+cleanupError.message,'error');}
+ }
  const enrollmentPromise=isStudent()?getDocs(collection(db,"users",currentUser.uid,"enrollments")):Promise.resolve(null);
  const enrollmentSnap=await enrollmentPromise;
  let html="<div class='panel'><h2>Courses and Lessons</h2><p class='muted'>Course information and lesson content are managed and saved separately.</p>";
@@ -3928,15 +3920,6 @@ try{
    html+="<label class='muted'>Course access</label><select id='courseAccess'><option value='free'>Free</option><option value='paid'>Paid</option></select>";
    html+="<div id='coursePriceField' class='hidden'><label class='muted'>Course fee Monthly (MK)</label><input id='coursePrice' type='number' min='1' step='1' placeholder='e.g. 25000'></div>";
    html+="<button type='submit'>Save Course Information</button></form></section>";
-   html+="<section class='panel'><h3>Lessons</h3><p class='muted'>Choose a saved course, then add a lesson. Saving a lesson will not overwrite course information.</p><form id='lessonOnlyForm'>";
-   html+="<label class='muted'>Choose course</label><select id='lessonCourseSelect' required><option value=''>Choose a course</option>"+courses.map(c=>"<option value='"+safe(c.id)+"'>"+safe(c.title)+"</option>").join("")+"</select>";
-   html+="<label class='muted'>Lesson title</label><input id='lessonTitle' placeholder='e.g. Introduction to Phone Flashing' required>";
-   html+="<label class='muted'>Topic</label><input id='lessonTopic' placeholder='e.g. Flashing basics' required>";
-   html+="<label class='muted'>Section</label><input id='lessonSection' placeholder='e.g. Introduction, Tools, Practical Steps' required>";
-   html+="<label class='muted'>What students will learn in this lesson</label>"+richEditorToolbar("lessonOutcomes")+"<div id='lessonOutcomes' class='lesson-editor' contenteditable='true' role='textbox' aria-multiline='true' data-placeholder='Describe the skills and knowledge students will gain...'></div>";
-   html+="<label class='muted'>Full written lesson</label><div class='lesson-word-editor-shell'><div class='lesson-word-editor-heading'><strong>Lesson document editor</strong><span class='muted'>Formatting • tables • images • page design</span></div>"+richEditorToolbar("lessonContent")+"<div id='lessonContent' class='lesson-editor lesson-word-editor' contenteditable='true' role='textbox' aria-multiline='true' data-placeholder='Start writing your lesson here...'></div></div>";
-   html+="<label class='muted'>Video or Audio Link (Optional)</label><input id='lessonResourceUrl' type='url' placeholder='Paste a YouTube, video or audio link'>";
-   html+="<small class='muted'>PDF uploads have been replaced with written lessons. Students read a protected PDF-style version inside the app.</small><button type='submit'>Save Written Lesson</button></form></section>";
  }
  html+="</div>";
  if(isStudent()){
@@ -4055,7 +4038,7 @@ page.innerHTML="<div class='panel'>Loading lessons...</div>";
 try{
 const snap=await getDocs(collection(db,"courses",courseId,"lessons"));
 
-const lessons=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>{const at=a.createdAt?.toMillis?.()??0,bt=b.createdAt?.toMillis?.()??0;return at-bt;});
+const lessons=snap.docs.map(d=>({id:d.id,...d.data()})).filter(lesson=>lesson.type==='pdf'&&!!lesson.mediaUrl).sort((a,b)=>{const at=a.createdAt?.toMillis?.()??0,bt=b.createdAt?.toMillis?.()??0;return at-bt;});
 const renderReferenceMedia=(lesson)=>{
   const type=lesson.type||"written", url=lesson.mediaUrl||"", title=lesson.title||"Lesson media";
   if(!url||!["video","audio","image","pdf"].includes(type))return "";
@@ -4108,32 +4091,22 @@ let html=`
 if(isStaff()){
 html+=`
 <div class="panel">
-<h3>Create Written Lesson</h3>
-<p class="muted">Write and design your lesson like a Word document. Students will see it as a protected, page-by-page PDF-style lesson with no download button.</p>
-<form id="lessonForm">
+<h3>Upload PDF Lesson</h3>
+<p class="muted">Upload a PDF document for students to read inside Mobile Tech Room. Only PDF files are accepted.</p>
+<form id="lessonPdfForm">
 <label class="muted" for="lessonTitle">Lesson title</label>
 <input id="lessonTitle" placeholder="e.g. Introduction to Android Flashing" required>
-<label class="muted" for="lessonTopic">Topic</label>
-<input id="lessonTopic" placeholder="Enter the topic (e.g. Android Basics)" required>
-<label class="muted" for="lessonSection">Section</label>
-<input id="lessonSection" placeholder="Enter the section (e.g. Introduction, Tools, Practical Steps)" required>
-<label class="muted" for="lessonOutcomes">What students will learn in this lesson</label>
-${richEditorToolbar("lessonOutcomes")}
-<div id="lessonOutcomes" class="lesson-editor" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Describe the skills students will gain..."></div>
-<label class="muted" for="lessonContent">Full written lesson</label>
-<div class="lesson-word-editor-shell">
-<div class="lesson-word-editor-heading"><strong>Lesson document editor</strong><span class="muted">Formatting • tables • images • page design</span></div>
-${richEditorToolbar("lessonContent")}
-<div id="lessonContent" class="lesson-editor lesson-word-editor" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Start writing your lesson here... Add headings, paragraphs, lists, tables, colours, links and images."></div>
-</div>
-<label class="muted" for="lessonResourceUrl">Video or Audio Link (Optional)</label>
-<input id="lessonResourceUrl" type="url" placeholder="Paste a YouTube, video or audio link">
-<small class="muted">PDF uploads are replaced by written lessons. You can still attach a video or audio learning link.</small>
-<button type="submit">Save Written Lesson</button>
+<label class="muted" for="lessonTopic">Topic (optional)</label>
+<input id="lessonTopic" placeholder="e.g. Android Basics">
+<label class="muted" for="lessonSection">Section (optional)</label>
+<input id="lessonSection" placeholder="e.g. Introduction and Tools">
+<label class="muted" for="lessonPdfFile">Choose PDF lesson</label>
+<input id="lessonPdfFile" type="file" accept=".pdf,application/pdf" required>
+<div id="lessonPdfUploadStatus" class="muted" aria-live="polite"></div>
+<button id="lessonPdfSubmit" type="submit">Upload PDF Lesson</button>
 </form>
 </div>`;
 }
-
 if(!lessons.length)html+=`<div class="panel">No lessons have been added yet.</div>`;
 
 if(lessons.length)html+="<ol class='lesson-list'>";
@@ -4152,33 +4125,21 @@ ${isAdmin()?`<div class="reference-admin-actions"><p class="reference-admin-labe
 if(lessons.length)html+="</ol>";
 
 page.innerHTML=html;
-bindRichTextEditor("lessonOutcomes","lessonOutcomesToolbar");
-bindRichTextEditor("lessonContent","lessonContentToolbar");
-const form=$("lessonForm");
-if(form)form.onsubmit=async e=>{
-e.preventDefault();
-try{
-const resourceUrl=$("lessonResourceUrl").value.trim(),content=$("lessonContent").innerHTML.trim();
-if(resourceUrl&&!/^https:\/\/.+/i.test(resourceUrl)){appMessage("Please enter a valid HTTPS learning link.","error");return;}
-if(!$("lessonOutcomes").innerText.trim()){appMessage("Describe what students will learn in this lesson.","error");return;}
-if(!$("lessonContent").innerText.trim()){appMessage("Write the lesson content before saving.","error");return;}
-if(content.length>700000){appMessage("This lesson is too large. Please reduce the text or number of images and save again.","error");return;}
-await addDoc(collection(db,"courses",courseId,"lessons"),{
-title:$("lessonTitle").value.trim(),
-topic:$("lessonTopic").value.trim(),
-section:$("lessonSection").value.trim(),
-learningOutcomes:$("lessonOutcomes").innerHTML.trim(),
-lessonNumber:lessons.length+1,
-type:"written",
-content,
-mediaUrl:"",
-resourceUrl:resourceUrl,
-createdBy:currentUser.uid,
-createdAt:serverTimestamp()
-});
-appMessage("Lesson saved successfully.");
-await renderLessons(courseId);
-}catch(e){appMessage("Could not save lesson: "+(e.code?e.code+": ":"")+e.message,"error")}
+const pdfForm=$("lessonPdfForm");
+if(pdfForm)pdfForm.onsubmit=async e=>{
+ e.preventDefault();
+ const submit=$("lessonPdfSubmit"),status=$("lessonPdfUploadStatus"),file=$("lessonPdfFile")?.files?.[0];
+ const title=$("lessonTitle").value.trim(),topic=$("lessonTopic").value.trim(),section=$("lessonSection").value.trim();
+ if(!title){appMessage("Enter the lesson title.","error");return;}
+ if(!file){appMessage("Choose a PDF file first.","error");return;}
+ const ext=(file.name.split(".").pop()||"").toLowerCase(),reported=(file.type||"").toLowerCase();
+ if(ext!=="pdf"||(reported&&reported!=="application/pdf"&&reported!=="application/octet-stream")){appMessage("Only PDF files can be uploaded as lessons.","error");return;}
+ submit.disabled=true;status.textContent="Preparing PDF upload…";
+ try{
+  const uploaded=await uploadLessonMedia(file,courseId,percent=>{status.textContent="Uploading PDF… "+percent+"%";});
+  await addDoc(collection(db,"courses",courseId,"lessons"),{title,topic,section,learningOutcomes:"",lessonNumber:lessons.length+1,type:"pdf",mediaUrl:uploaded.mediaUrl,mediaMime:"application/pdf",fileName:file.name,createdBy:currentUser.uid,createdAt:serverTimestamp()});
+  appMessage("PDF lesson uploaded successfully.","success");await renderLessons(courseId);
+ }catch(error){status.textContent="";submit.disabled=false;appMessage("Could not upload PDF lesson: "+error.message,"error");}
 };
 }catch(e){
 page.innerHTML=`<div class="panel error">Could not load lessons: ${safe(e.message)}</div>`;
