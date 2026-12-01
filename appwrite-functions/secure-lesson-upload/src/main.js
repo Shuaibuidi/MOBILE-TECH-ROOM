@@ -35,7 +35,8 @@ function headers() {
   return {
     "Access-Control-Allow-Origin": APP_ORIGIN,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, Range",
+    "Access-Control-Expose-Headers": "Accept-Ranges, Content-Range, Content-Length",
     "Vary": "Origin"
   };
 }
@@ -315,10 +316,10 @@ async function handleMedia({ req, res, log, error }) {
     // Never create or return a reusable Appwrite file token.
     const fileUrl = endpoint + "/storage/buckets/" + encodeURIComponent(bucketId) +
       "/files/" + encodeURIComponent(fileId) + "/view?project=" + encodeURIComponent(projectId);
-    const upstream = await fetch(fileUrl, {
-      method: "GET",
-      headers: { "X-Appwrite-Project": projectId, "X-Appwrite-Key": apiKey }
-    });
+    const rangeHeader = String(req.headers?.range || req.headers?.Range || "").trim();
+    const upstreamHeaders = { "X-Appwrite-Project": projectId, "X-Appwrite-Key": apiKey };
+    if (/^bytes=\d*-\d*$/.test(rangeHeader)) upstreamHeaders.Range = rangeHeader;
+    const upstream = await fetch(fileUrl, { method: "GET", headers: upstreamHeaders });
     if (!upstream.ok) {
       log("Private Appwrite file retrieval failed: HTTP " + upstream.status + " for " + fileId);
       const status = upstream.status === 404 ? 404 : 502;
@@ -338,8 +339,11 @@ async function handleMedia({ req, res, log, error }) {
     };
     const contentLength = upstream.headers.get("content-length");
     if (contentLength && /^\\d+$/.test(contentLength)) responseHeaders["Content-Length"] = contentLength;
-    log("Progressively streaming lesson media for user " + decoded.uid + " and course " + courseId);
-    return res.sendStream(upstream.body, 200, responseHeaders);
+    const contentRange = upstream.headers.get("content-range");
+    if (contentRange) responseHeaders["Content-Range"] = contentRange;
+    responseHeaders["Accept-Ranges"] = upstream.headers.get("accept-ranges") || "bytes";
+    log("Progressively streaming lesson media for user " + decoded.uid + " and course " + courseId + (rangeHeader ? " using range " + rangeHeader : ""));
+    return res.sendStream(upstream.body, upstream.status === 206 ? 206 : 200, responseHeaders);
   } catch (e) {
     error(e?.stack || String(e));
     return json(res, { success: false, error: "The secure lesson media service encountered an error. Please try again." }, 500);
