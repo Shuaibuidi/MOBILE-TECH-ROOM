@@ -2265,6 +2265,10 @@ async function renderLessonPdf(pdfSource,container,mediaTitle){
  }
 }
 
+// Warm the PDF renderer while the lesson screen is idle so opening a document does not wait for the library download.
+if("requestIdleCallback" in window){window.requestIdleCallback(()=>loadPdfJsLibrary().catch(()=>{}),{timeout:1800});}
+else{window.addEventListener("load",()=>loadPdfJsLibrary().catch(()=>{}),{once:true});}
+
 async function requestSecureLessonMedia(mediaUrl,courseId,mediaType){
  if(!currentUser)throw new Error("Please sign in to open this lesson file.");
  let parsed;try{parsed=new URL(mediaUrl);}catch(_){throw new Error("This lesson file link is invalid.");}
