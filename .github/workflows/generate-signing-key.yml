@@ -1,0 +1,59 @@
+name: Generate permanent Android signing key
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate-signing-key:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check encryption secret
+        env:
+          KEY_ARCHIVE_PASSWORD: ${{ secrets.KEY_ARCHIVE_PASSWORD }}
+        run: |
+          if [ -z "$KEY_ARCHIVE_PASSWORD" ]; then
+            echo "::error::Create the KEY_ARCHIVE_PASSWORD repository Actions secret before running this workflow."
+            exit 1
+          fi
+
+      - name: Generate and encrypt the permanent release keystore
+        shell: bash
+        env:
+          KEY_ARCHIVE_PASSWORD: ${{ secrets.KEY_ARCHIVE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+          STORE_PASSWORD="$(openssl rand -hex 32)"
+          KEY_PASSWORD="$(openssl rand -hex 32)"
+          keytool -genkeypair -v \
+            -keystore mobile-tech-room-release.jks \
+            -storetype JKS \
+            -storepass "$STORE_PASSWORD" \
+            -keypass "$KEY_PASSWORD" \
+            -alias mobile-tech-room \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Mobile Tech Room, OU=S I A Tech Print Media, O=S I A Tech Print Media, L=Blantyre, ST=Southern, C=MW"
+          echo "ANDROID_KEYSTORE_BASE64=$(base64 -w 0 mobile-tech-room-release.jks)" > github-secrets.txt
+          echo "ANDROID_KEYSTORE_PASSWORD=$STORE_PASSWORD" >> github-secrets.txt
+          echo "ANDROID_KEY_ALIAS=mobile-tech-room" >> github-secrets.txt
+          echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD" >> github-secrets.txt
+          cat > KEEP-SECURE.txt <<'EOF'
+          IMPORTANT: This is the permanent Android app signing key.
+          Keep the JKS file and passwords in a secure offline backup.
+          Do not commit them to the repository or share them publicly.
+          After adding the four values from github-secrets.txt as GitHub
+          repository Actions secrets, delete this workflow artifact.
+          Losing this key can prevent future APKs from updating existing installs.
+          EOF
+          7z a -tzip -mem=AES256 -p"$KEY_ARCHIVE_PASSWORD" signing-material-encrypted.zip mobile-tech-room-release.jks github-secrets.txt KEEP-SECURE.txt
+
+      - name: Upload encrypted signing material for owner setup
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mobile-Tech-Room-Signing-Key-ENCRYPTED-ONE-TIME
+          path: signing-material-encrypted.zip
+          retention-days: 1
