@@ -1,4 +1,4 @@
-import { createApp } from "npm:firebase-admin@13.4.0/app";
+import { initializeApp, cert } from "npm:firebase-admin@13.4.0/app";
 import { getAuth } from "npm:firebase-admin@13.4.0/auth";
 import { getFirestore } from "npm:firebase-admin@13.4.0/firestore";
 
@@ -23,8 +23,8 @@ let firebaseApp;
 if (serviceAccountText) {
   try {
     const serviceAccount = JSON.parse(serviceAccountText);
-    firebaseApp = createApp({
-      credential: (await import("npm:firebase-admin@13.4.0/app")).cert(serviceAccount),
+    firebaseApp = initializeApp({
+      credential: cert(serviceAccount),
       projectId: "mobile-tech-room",
     });
   } catch (error) {
