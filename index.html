@@ -4200,7 +4200,7 @@ await changeUser(id,{role:"student",status:"approved"},"Instructor permissions r
   const button = document.getElementById("authButton");
   if (!button) return;
   button.addEventListener("click", async event => {
-    if (window.__mtrAuthReady) return;
+    // Always let this capture-phase fallback handle login taps before the module listener.
     event.preventDefault();
     event.stopImmediatePropagation();
     const email = document.getElementById("email")?.value.trim();
