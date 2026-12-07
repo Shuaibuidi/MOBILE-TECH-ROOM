@@ -732,7 +732,61 @@ async function handleQuizzes({ req, res, error }) {
 
 
 
+
+async function handleDeleteStudent({ req, res, error }) {
+  try {
+    if (req.method === "OPTIONS") return res.text("", 204, headers());
+    if (req.method !== "POST") return json(res, { success: false, error: "Use POST." }, 405);
+
+    const token = bearer(req);
+    if (!token) return json(res, { success: false, error: "Please sign in before deleting a student." }, 401);
+
+    const { auth, db } = getFirebase();
+    let decoded;
+    try {
+      decoded = await auth.verifyIdToken(token);
+    } catch {
+      return json(res, { success: false, error: "Your sign-in has expired. Please sign in again." }, 401);
+    }
+
+    const adminSnap = await db.collection("users").doc(decoded.uid).get();
+    const adminProfile = adminSnap.exists ? adminSnap.data() || {} : {};
+    if (!adminSnap.exists || adminProfile.role !== "admin" || adminProfile.status !== "approved") {
+      return json(res, { success: false, error: "Only an approved administrator can delete student accounts." }, 403);
+    }
+
+    const body = req.bodyJson || {};
+    const studentId = typeof body.studentId === "string" ? body.studentId.trim() : "";
+    if (!studentId || studentId.length > 128 || studentId.includes("/")) {
+      return json(res, { success: false, error: "A valid student account is required." }, 400);
+    }
+    if (studentId === decoded.uid) {
+      return json(res, { success: false, error: "You cannot delete your own administrator account." }, 400);
+    }
+
+    const studentRef = db.collection("users").doc(studentId);
+    const studentSnap = await studentRef.get();
+    if (!studentSnap.exists || (studentSnap.data() || {}).role !== "student") {
+      return json(res, { success: false, error: "This student account was not found. Only student accounts can be deleted." }, 404);
+    }
+
+    // Remove sign-in access, then recursively remove the profile and its subcollections.
+    try {
+      await auth.deleteUser(studentId);
+    } catch (deleteError) {
+      if (deleteError?.code !== "auth/user-not-found") throw deleteError;
+    }
+    await db.recursiveDelete(studentRef);
+
+    return json(res, { success: true, message: "Student account permanently deleted." });
+  } catch (e) {
+    error(e?.stack || String(e));
+    return json(res, { success: false, error: "Student deletion could not be completed. Please try again." }, 500);
+  }
+}
+
 export default async (context) => {
+  if (context.req.query?.action === "delete-student") return handleDeleteStudent(context);
   if (context.req.query?.action === "quiz-list" || context.req.query?.action === "quiz-get" || context.req.query?.action === "quiz-create" || context.req.query?.action === "quiz-update" || context.req.query?.action === "quiz-delete" || context.req.query?.action === "quiz-submit" || context.req.query?.action === "quiz-results") return handleQuizzes(context);
   if (context.req.query?.action === "course-progress" || context.req.query?.action === "complete-lesson") return handleCourseProgress(context);
   if (context.req.query?.action === "admin-notifications" || context.req.query?.action === "registration-notification" || context.req.query?.action === "mark-notification-read") return handleAdminNotifications(context);
