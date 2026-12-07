@@ -1,0 +1,45 @@
+name: Generate permanent Android signing key
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate-signing-key:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate a permanent release keystore
+        shell: bash
+        run: |
+          set -euo pipefail
+          STORE_PASSWORD="$(openssl rand -hex 32)"
+          KEY_PASSWORD="$(openssl rand -hex 32)"
+          keytool -genkeypair -v \
+            -keystore mobile-tech-room-release.jks \
+            -storetype JKS \
+            -storepass "$STORE_PASSWORD" \
+            -keypass "$KEY_PASSWORD" \
+            -alias mobile-tech-room \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Mobile Tech Room, OU=S I A Tech Print Media, O=S I A Tech Print Media, L=Blantyre, ST=Southern, C=MW"
+          echo "ANDROID_KEYSTORE_BASE64=$(base64 -w 0 mobile-tech-room-release.jks)" > github-secrets.txt
+          echo "ANDROID_KEYSTORE_PASSWORD=$STORE_PASSWORD" >> github-secrets.txt
+          echo "ANDROID_KEY_ALIAS=mobile-tech-room" >> github-secrets.txt
+          echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD" >> github-secrets.txt
+          cat > KEEP-SECURE.txt <<'EOF'
+          IMPORTANT: This is the permanent Android app signing key.
+          Keep the JKS file and passwords in a secure offline backup.
+          Do not commit them to the repository or share them publicly.
+          After adding the four values from github-secrets.txt as GitHub
+          repository Actions secrets, delete this workflow artifact.
+          Losing this key can prevent future APKs from updating existing installs.
+          EOF
+          zip -j signing-material.zip mobile-tech-room-release.jks github-secrets.txt KEEP-SECURE.txt
+      - name: Upload signing material for owner setup
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mobile-Tech-Room-Signing-Key-ONE-TIME
+          path: signing-material.zip
+          retention-days: 1
