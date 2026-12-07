@@ -2546,6 +2546,56 @@ function isInstructor(){return profile?.role==="instructor"&&profile?.status==="
 function isStaff(){return isAdmin()||isInstructor()}
 function isStudent(){return profile?.role==="student"&&profile?.status==="approved"}
 
+// Mandatory APK update check for approved students. The website remains available;
+// only native Android apps are gated. The first release using this checker is the
+// one-time transition build; older APKs cannot receive a remote code change.
+async function enforceRequiredAppUpdate(){
+  if(!Capacitor.isNativePlatform()||!isStudent())return false;
+  let controller=null;
+  let timeoutId=null;
+  try{
+    const installed=await App.getInfo();
+    controller=new AbortController();
+    timeoutId=setTimeout(()=>controller.abort(),8000);
+    const response=await fetch("https://shuaibuidi.github.io/MOBILE-TECH-ROOM/app-update.json?check="+Date.now(),{
+      method:"GET",
+      cache:"no-store",
+      signal:controller.signal
+    });
+    if(!response.ok)return false;
+    const update=await response.json();
+    const minimumCode=Number(update.minimumVersionCode);
+    const installedCode=Number(installed.build);
+    if(!Number.isFinite(minimumCode)||!Number.isFinite(installedCode)||installedCode>=minimumCode)return false;
+    const downloadUrl=typeof update.apkUrl==="string"?update.apkUrl:"";
+    if(!downloadUrl.startsWith("https://github.com/Shuaibuidi/MOBILE-TECH-ROOM/releases/"))return false;
+    $("navigation").innerHTML="";
+    const mobileNav=$("mobileBottomNav");
+    if(mobileNav)mobileNav.style.display="none";
+    $("globalCourseSearch")?.classList.add("hidden");
+    page.innerHTML=`
+      <section class="panel" style="max-width:620px;margin:28px auto;text-align:center;border:2px solid #35d6c0">
+        <div style="font-size:48px;margin-bottom:8px" aria-hidden="true">⬆️</div>
+        <h2 style="color:#35d6c0">App Update Required</h2>
+        <p>A newer version of Mobile Tech Room is required before you can continue learning.</p>
+        <p class="muted">Your student account, course access and lesson records are saved online. Updating the app will not delete them.</p>
+        <p class="tag">Latest version: ${safe(update.latestVersionName||"New version")}</p>
+        <a class="whatsapp-link" style="display:block;margin:18px auto;max-width:320px" href="${safe(downloadUrl)}" target="_blank" rel="noopener noreferrer">Download Latest APK</a>
+        <p class="muted">After installing the update, open Mobile Tech Room again.</p>
+        <button id="mtrCheckUpdateAgain" class="secondary" type="button">I Have Updated — Check Again</button>
+      </section>`;
+    $("mtrCheckUpdateAgain")?.addEventListener("click",()=>window.location.reload());
+    return true;
+  }catch(error){
+    // If the phone is offline or the update service cannot be reached, do not
+    // lock a student out. Firebase will still control access to online content.
+    return false;
+  }finally{
+    if(timeoutId)clearTimeout(timeoutId);
+  }
+}
+
+
 function authMessage(text){$("message").textContent=text}
 
 function switchAuth(){
@@ -2789,6 +2839,7 @@ page.innerHTML=`<div class="panel">
 $("navigation").innerHTML="";
 return;
 }
+if(await enforceRequiredAppUpdate())return;
 buildNavigation();
 await showTab("dashboard");
 if(typeof handlePayChanguReturn==="function")await handlePayChanguReturn();
