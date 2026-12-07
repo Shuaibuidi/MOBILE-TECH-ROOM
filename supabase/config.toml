@@ -1,5 +1,2 @@
 [functions.staff-media-upload]
 verify_jwt = false
-
-[functions.delete-student]
-verify_jwt = false
