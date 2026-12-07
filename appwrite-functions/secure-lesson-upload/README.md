@@ -41,3 +41,12 @@ This function belongs only to the `mobile-tech-room` Firebase project. It does n
 ## Important
 
 Deploy this using the existing `secure-lesson-upload` function; do not create a second function. Ensure the server-side Appwrite API key has the `files.read` and `files.write` permissions required for private file retrieval and uploads. The new media path no longer needs `tokens.write`. Do not change the PayChangu function or website upload URL.
+
+
+## Secure permanent student deletion
+
+The Student Management **Delete Student** action is handled by this same function using the query action `?action=delete-student`. It does not use Supabase and does not require a second Appwrite function.
+
+The function uses the existing `FIREBASE_SERVICE_ACCOUNT_JSON` variable (the private service-account JSON for the `mobile-tech-room` Firebase project) to verify the signed-in Firebase administrator, delete the target student's Firebase Authentication account, and recursively remove that student's Firestore profile and subcollections.
+
+Only an approved administrator can request deletion, and the target Firestore profile must have role `student`. Test with a disposable student account before using this on a real account. Permanent deletion cannot be undone.
