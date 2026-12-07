@@ -3975,6 +3975,7 @@ ${u.status!=="blocked"?
 ${role==="student"&&u.status==="approved"?
 `<button class="secondary" data-action="manage-enrollments" data-id="${safe(u.id)}">Manage Course Access</button>
 <button class="secondary" data-action="promote-user" data-id="${safe(u.id)}">Make Instructor</button>`:""}
+${role==="student"?`<button class="danger" data-action="delete-student" data-id="${safe(u.id)}">Delete Student</button>`:""}
 ${role==="instructor"?
 `<button class="secondary" data-action="demote-user" data-id="${safe(u.id)}">Return to Student</button>`:""}
 </div>
@@ -4047,6 +4048,34 @@ async function revokeEnrollment(studentId,courseId){
     appMessage("Course access revoked.");
     await manageStudentEnrollments(studentId);
   }catch(e){appMessage("Could not revoke access: "+e.message,"error");}
+}
+
+
+async function deleteStudent(studentId){
+  if(!isAdmin()){
+    appMessage("Only the administrator can delete student accounts.","error");
+    return;
+  }
+  const student=users.find(u=>u.id===studentId);
+  if(!student||student.role!=="student"){
+    appMessage("Student account not found.","error");
+    return;
+  }
+  const name=student.fullName||student.email||"this student";
+  if(!confirm("PERMANENTLY DELETE "+name+"? This removes the student's sign-in account, profile and course-access records. This cannot be undone."))return;
+  const button=document.querySelector('[data-action="delete-student"][data-id="'+CSS.escape(studentId)+'"]');
+  if(button){button.disabled=true;button.textContent="Deleting…";}
+  try{
+    const token=await currentUser.getIdToken();
+    const response=await fetch("https://uikexwoduxluqxxowcdc.supabase.co/functions/v1/delete-student",{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({studentId})});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||!result.success)throw new Error(result.error||"Student account could not be deleted.");
+    appMessage("Student account permanently deleted.");
+    await renderUsers("student");
+  }catch(error){
+    if(button){button.disabled=false;button.textContent="Delete Student";}
+    appMessage(error.message||"Could not delete student account.","error");
+  }
 }
 
 async function changeUser(id,changes,success){
@@ -4136,6 +4165,8 @@ if(action==="back-courses")await renderCourses();
 if(action==="edit-course"&&isAdmin())await editCourse(id);
 if(action==="delete-course"&&isAdmin())await deleteCourse(id);
 if(action==="delete-lesson"&&isAdmin())await deleteLesson(id);
+
+if(action==="delete-student"&&isAdmin()){await deleteStudent(id);return;}
 
 if(action==="approve-user"&&isAdmin())
 await changeUser(id,{status:"approved"},"Student approved.");
