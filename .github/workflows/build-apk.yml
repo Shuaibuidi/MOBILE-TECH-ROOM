@@ -7,6 +7,7 @@ on:
       - main
     paths:
       - 'index.html'
+      - 'app-update.json'
       - 'Mobile_Tech_Room_icon.png'
       - 'capacitor.config.ts'
       - 'package.json'
@@ -22,7 +23,7 @@ on:
       - '.github/workflows/build-apk.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -102,6 +103,37 @@ jobs:
 
       - name: Synchronize native plugins
         run: npx cap sync android
+
+      - name: Set Android app version from update settings
+        id: app_version
+        run: |
+          VERSION_CODE="$(node -p "require('./app-update.json').latestVersionCode")"
+          VERSION_NAME="$(node -p "require('./app-update.json').latestVersionName")"
+          if ! [[ "$VERSION_CODE" =~ ^[0-9]+$ ]] || [ -z "$VERSION_NAME" ]; then
+            echo "::error::Invalid app version in app-update.json"
+            exit 1
+          fi
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          python3 - "$VERSION_CODE" "$VERSION_NAME" <<'PY'
+          from pathlib import Path
+          import re, sys
+          path = Path("android/app/build.gradle")
+          source = path.read_text()
+          code, name = sys.argv[1], sys.argv[2]
+          match = re.search(r"(defaultConfig\\s*\\{)([\\s\\S]*?)(\\n\\s*\\})", source)
+          if not match:
+              raise SystemExit("Could not find defaultConfig in generated Gradle file.")
+          body = match.group(2)
+          body = re.sub(r"(?m)^\\s*versionCode\\s+[^\\n]+", "        versionCode " + code, body)
+          body = re.sub(r"(?m)^\\s*versionName\\s+[^\\n]+", '        versionName "' + name + '"', body)
+          if not re.search(r"(?m)^\\s*versionCode\\s+", body):
+              body += "\\n        versionCode " + code
+          if not re.search(r"(?m)^\\s*versionName\\s+", body):
+              body += '\\n        versionName "' + name + '"'
+          path.write_text(source[:match.start(2)] + body + source[match.end(2):])
+          PY
+
 
 
       - name: Prepare permanent Android release signing key
@@ -185,3 +217,14 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish APK download for in-app updates
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.app_version.outputs.version_name }}
+          name: Mobile Tech Room v${{ steps.app_version.outputs.version_name }}
+          files: android/app/build/outputs/apk/release/app-release.apk
+          make_latest: true
+          overwrite_files: true
+          fail_on_unmatched_files: true
