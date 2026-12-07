@@ -103,16 +103,71 @@ jobs:
       - name: Synchronize native plugins
         run: npx cap sync android
 
-      - name: Build APK
+
+      - name: Prepare permanent Android release signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing required Actions secret: $name"
+              exit 1
+            fi
+          done
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/mobile-tech-room-release.jks"
+          keytool -list -keystore "$RUNNER_TEMP/mobile-tech-room-release.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/mobile-tech-room-release.jks" >> "$GITHUB_ENV"
+
+      - name: Configure Gradle to use permanent release signing
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          if "signingConfigs {" in s and "signingConfigs.release" in s:
+              raise SystemExit("Signing configuration already exists; refusing to patch twice.")
+          block = """
+              signingConfigs {
+                  release {
+                      storeFile file(System.getenv("ANDROID_KEYSTORE_FILE"))
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+
+          """
+          if "buildTypes {" not in s:
+              raise SystemExit("Could not find buildTypes block in generated app/build.gradle")
+          s = s.replace("    buildTypes {", block + "    buildTypes {", 1)
+          match = re.search(r"(buildTypes\s*\{[\s\S]*?\brelease\s*\{)", s)
+          if not match:
+              raise SystemExit("Could not find release build type in generated app/build.gradle")
+          s = s[:match.end()] + "\n            signingConfig signingConfigs.release" + s[match.end():]
+          p.write_text(s)
+          PY
+
+      - name: Build signed release APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
 
-      - name: Upload APK
+      - name: Verify APK signature
+        run: |
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          apksigner verify --verbose "$APK"
+
+      - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: Mobile-Tech-Room-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: Mobile-Tech-Room-Signed-Release-APK
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
