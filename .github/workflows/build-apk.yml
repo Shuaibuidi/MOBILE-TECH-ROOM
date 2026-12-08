@@ -114,24 +114,24 @@ jobs:
           app_text = app.read_text()
 
           if "com.google.gms.google-services" not in root_text:
-              plugin_block = re.search(r"plugins\\s*\\{", root_text)
+              plugin_block = re.search(r"plugins\s*\{", root_text)
               if plugin_block:
                   pos = plugin_block.end()
-                  root_text = root_text[:pos] + "\\n    id 'com.google.gms.google-services' version '4.4.2' apply false" + root_text[pos:]
+                  root_text = root_text[:pos] + "\n    id 'com.google.gms.google-services' version '4.4.2' apply false" + root_text[pos:]
               else:
-                  deps = re.search(r"buildscript\\s*\\{[\\s\\S]*?dependencies\\s*\\{", root_text)
+                  deps = re.search(r"buildscript\s*\{[\s\S]*?dependencies\s*\{", root_text)
                   if not deps:
                       raise SystemExit("Could not find root Gradle plugins or buildscript dependencies block.")
                   pos = deps.end()
-                  root_text = root_text[:pos] + "\\n        classpath 'com.google.gms:google-services:4.4.2'" + root_text[pos:]
+                  root_text = root_text[:pos] + "\n        classpath 'com.google.gms:google-services:4.4.2'" + root_text[pos:]
 
           if "com.google.gms.google-services" not in app_text:
-              plugin_block = re.search(r"plugins\\s*\\{", app_text)
+              plugin_block = re.search(r"plugins\s*\{", app_text)
               if plugin_block:
                   pos = plugin_block.end()
-                  app_text = app_text[:pos] + "\\n    id 'com.google.gms.google-services'" + app_text[pos:]
+                  app_text = app_text[:pos] + "\n    id 'com.google.gms.google-services'" + app_text[pos:]
               else:
-                  app_text += "\\napply plugin: 'com.google.gms.google-services'\\n"
+                  app_text += "\napply plugin: 'com.google.gms.google-services'\n"
 
           root.write_text(root_text)
           app.write_text(app_text)
