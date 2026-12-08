@@ -2158,11 +2158,8 @@ function startWhatsAppCoursePayment(courseId){
  const courseFee="MK "+Number(course.price||0).toLocaleString("en-US");
  const message="Hello Mobile Tech Room,\nI would like to pay for a course to start accessing its lessons.\n\nStudent name: "+studentName+"\nEmail: "+studentEmail+"\nPhone: "+studentPhone+"\nCourse: "+String(course.title||"")+"\nCourse fee: "+courseFee+"\n\nPlease send me the payment details and help me activate access after payment."; 
  const whatsappUrl="https://wa.me/265999290495?text="+encodeURIComponent(message);
- const opened=window.open(whatsappUrl,"_blank","noopener,noreferrer");
- if(!opened){
-  const link=document.createElement("a");link.href=whatsappUrl;link.target="_blank";link.rel="noopener noreferrer";
-  document.body.append(link);link.click();link.remove();
- }
+ const link=document.createElement("a");link.href=whatsappUrl;link.target="_blank";link.rel="noopener noreferrer";
+ document.body.append(link);link.click();link.remove();
 }
 
 async function requestCourseProgress(courseId,lessonId=null){
