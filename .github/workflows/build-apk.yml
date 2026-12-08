@@ -85,6 +85,7 @@ jobs:
               "allowNavigation": [
                 "shuaibuidi.github.io",
                 "starter-function-9cke.sgp.appwrite.run",
+                "mobile-tech-room.sgp.appwrite.run",
                 "*.firebaseapp.com",
                 "*.googleapis.com"
               ]
