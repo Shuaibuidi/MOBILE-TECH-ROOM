@@ -118,6 +118,24 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /notifications/{notificationId} {
+      allow read: if adminUser()
+        || (approvedUser() && resource.data.recipientId == request.auth.uid);
+      allow create: if adminUser()
+        && request.resource.data.recipientId is string
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 120
+        && request.resource.data.message is string
+        && request.resource.data.message.size() <= 1000
+        && request.resource.data.read == false;
+      allow update: if adminUser()
+        || (approvedUser()
+          && resource.data.recipientId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["read", "readAt"])
+          && request.resource.data.read == true);
+      allow delete: if adminUser();
+    }
+
     match /supportMessages/{messageId} {
       allow read: if approvedUser();
       allow create: if approvedUser()

@@ -2876,7 +2876,7 @@ function buildNavigation(){
 let tabs=[];
 if(isAdmin())tabs=["dashboard","students","lessons","quizzes","support","notifications","account"];
 else if(isInstructor())tabs=["dashboard","lessons","quizzes"];
-else if(isStudent())tabs=["dashboard","lessons","quizzes","support"];
+else if(isStudent())tabs=["dashboard","lessons","quizzes","support","notifications"];
 
 const labels={dashboard:"⌂  Dashboard",students:"♙  Students",lessons:"▣  My Courses",quizzes:"☑  Quizzes & Exams",notifications:"🔔  Notifications",support:"💬  Learning Support",account:"◉  Account"};
 $("navigation").innerHTML=tabs.map(t=>
@@ -2890,7 +2890,7 @@ const bottomNav=$("mobileBottomNav");
 if(bottomNav){
   const mobileTabs=isAdmin()
     ? [["dashboard","⌂","Dashboard"],["students","♙","Students"],["lessons","▣","Courses"],["quizzes","☑","Quizzes"],["support","💬","Support"],["notifications","♧","Alerts"],["account","◉","Account"]]
-    : [["dashboard","⌂","Home"],["lessons","▣","Courses"],["quizzes","☑","Quizzes"],["support","💬","Support"],["progress","▥","Progress"],["about","ⓘ","About"]];
+    : [["dashboard","⌂","Home"],["lessons","▣","Courses"],["quizzes","☑","Quizzes"],["support","💬","Support"],["notifications","🔔","Alerts"],["progress","▥","Progress"],["about","ⓘ","About"]];
   bottomNav.innerHTML=mobileTabs.map(([tab,icon,label])=>
     `<button type="button" data-dashboard-tab="${tab}" aria-label="${label}"><span class="bottom-nav-icon">${icon}</span><span>${label}</span></button>`
   ).join("");
@@ -3303,7 +3303,7 @@ if(tab==="students"&&isAdmin())await renderUsers("student");
 if(tab==="instructors"&&isAdmin())await renderUsers("instructor");
 if(tab==="progress")await renderProgress();
 if(tab==="about")renderAbout();
-if(tab==="notifications"&&isAdmin()){page.innerHTML=`<section class="panel notification-panel" id="adminNotificationsPanel"><h2>Notifications</h2><p class="muted">Loading important activity...</p></section>`;await renderAdminNotifications();}
+if(tab==="notifications"&&(isAdmin()||isStudent()))await renderNotificationCentre();
 if(tab==="account"&&isAdmin())renderAdminAccount();
 const bottomNav=$("mobileBottomNav");
 if(bottomNav)bottomNav.querySelectorAll("[data-dashboard-tab]").forEach(b=>b.classList.toggle("active",b.dataset.dashboardTab===tab));
@@ -3437,6 +3437,91 @@ async function renderQuizResults(id){
   data.attempts.forEach(a=>h+='<article class="quiz-card"><h3>'+safe(a.studentName)+'</h3><div class="quiz-score">'+a.score+'/'+a.total+'</div><p>'+a.percentage+'% score</p><small>'+safe(a.submittedAt?new Date(a.submittedAt).toLocaleString():"Recently")+'</small></article>');
   page.innerHTML=h+'</section>';$("backToQuizzes").onclick=()=>renderQuizzes();
  }catch(err){page.innerHTML='<section class="panel error">'+safe(err.message)+'</section>';}
+}
+
+
+async function createStudentNotification(recipientId,title,message,type="info",courseId=""){
+  if(!isAdmin()||!recipientId)return;
+  await addDoc(collection(db,"notifications"),{
+    recipientId,title:String(title||"Mobile Tech Room update").slice(0,120),
+    message:String(message||"").slice(0,1000),type:String(type||"info"),
+    courseId:courseId||"",read:false,createdBy:currentUser.uid,createdAt:serverTimestamp()
+  });
+}
+
+async function notifyStudentsOfNewLesson(courseId,lessonTitle){
+  if(!isAdmin())return;
+  try{
+    const courseSnap=await getDoc(doc(db,"courses",courseId));
+    if(!courseSnap.exists())return;
+    const course=courseSnap.data();
+    const usersSnap=await getDocs(collection(db,"users"));
+    for(const studentDoc of usersSnap.docs){
+      const student=studentDoc.data();
+      if(student.role!=="student"||student.status!=="approved")continue;
+      if(course.accessType==="paid"){
+        const enrollment=await getDoc(doc(db,"users",studentDoc.id,"enrollments",courseId));
+        if(!enrollment.exists()||enrollment.data().status!=="active")continue;
+      }
+      await createStudentNotification(studentDoc.id,"New lesson available",lessonTitle+" has been added to "+(course.title||"your course")+". Open Mobile Tech Room to start learning.","lesson",courseId);
+    }
+  }catch(error){console.warn("New lesson notifications could not be sent:",error);}
+}
+
+async function renderNotificationCentre(){
+  const admin=isAdmin(),student=isStudent();
+  if(!admin&&!student)return;
+  page.innerHTML="<section class='panel'><h2>🔔 Notification Centre</h2><p class='muted'>Loading your notifications...</p></section>";
+  try{
+    if(admin)await loadCourses();
+    const q=student?query(collection(db,"notifications"),where("recipientId","==",currentUser.uid),limit(100)):query(collection(db,"notifications"),orderBy("createdAt","desc"),limit(100));
+    const snap=await getDocs(q);
+    const items=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0));
+    const unread=items.filter(x=>!x.read).length;
+    const options=courses.map(c=>"<option value='"+safe(c.id)+"'>"+safe(c.title)+"</option>").join("");
+    let html="<section class='panel notification-panel'><h2>🔔 Notification Centre</h2><p class='muted'>"+unread+" unread notification(s). Important account and learning updates appear here.</p>";
+    if(admin)html+="<form id='mtrAnnouncementForm' class='card'><h3>Send an announcement</h3><label class='muted'>Title</label><input id='mtrNoticeTitle' maxlength='120' placeholder='e.g. New lessons available' required><label class='muted'>Message</label><textarea id='mtrNoticeMessage' maxlength='1000' placeholder='Write your announcement for students...' required></textarea><label class='muted'>Who should receive it?</label><select id='mtrNoticeCourse'><option value=''>All approved students</option>"+options+"</select><button id='mtrSendNotice' type='submit'>Send Announcement</button><p class='muted'>Choosing a course sends it only to students with active access to that course.</p></form>";
+    html+="<div class='notification-list'>";
+    if(items.length){
+      for(const item of items){
+        const icon=item.type==="access"?"🔓":item.type==="approval"?"✅":item.type==="announcement"?"📢":"🔔";
+        const date=item.createdAt?.toDate?.()?.toLocaleString?.()||"Recently";
+        html+="<article class='notification-item "+(item.read?"is-read":"is-unread")+"'><div class='notification-icon'>"+icon+"</div><div class='notification-content'><strong>"+safe(item.title||"Mobile Tech Room update")+"</strong><p>"+safe(item.message||"")+"</p><small>"+safe(date)+"</small></div>"+(item.read?"<span class='notification-read-label'>Read</span>":"<button type='button' class='secondary notification-read-button' data-notice-read='"+safe(item.id)+"'>Mark read</button>")+"</article>";
+      }
+    }else html+="<p class='muted'>You have no notifications yet.</p>";
+    html+="</div></section>";
+    if(admin)html+="<section class='panel notification-panel' id='adminNotificationsPanel'><h2>Existing account activity</h2><p class='muted'>Loading account activity...</p></section>";
+    page.innerHTML=html;
+    if(admin)await renderAdminNotifications();
+    page.querySelectorAll("[data-notice-read]").forEach(button=>button.addEventListener("click",async()=>{
+      button.disabled=true;
+      try{await updateDoc(doc(db,"notifications",button.dataset.noticeRead),{read:true,readAt:serverTimestamp()});await renderNotificationCentre();}
+      catch(error){button.disabled=false;appMessage("Could not mark notification as read: "+error.message,"error");}
+    }));
+    const form=$("mtrAnnouncementForm");
+    if(form)form.onsubmit=async e=>{
+      e.preventDefault();
+      const title=$("mtrNoticeTitle").value.trim(),message=$("mtrNoticeMessage").value.trim(),courseId=$("mtrNoticeCourse").value,send=$("mtrSendNotice");
+      if(!title||!message)return;
+      send.disabled=true;send.textContent="Sending...";
+      try{
+        const usersSnap=await getDocs(collection(db,"users"));
+        const recipients=usersSnap.docs.filter(d=>d.data().role==="student"&&d.data().status==="approved");
+        let sent=0;
+        for(const studentDoc of recipients){
+          if(courseId){
+            const enrollment=await getDoc(doc(db,"users",studentDoc.id,"enrollments",courseId));
+            if(!enrollment.exists()||enrollment.data().status!=="active")continue;
+          }
+          await createStudentNotification(studentDoc.id,title,message,"announcement",courseId);sent++;
+        }
+        appMessage("Announcement sent to "+sent+" student(s).","success");
+        await renderNotificationCentre();
+      }catch(error){send.disabled=false;send.textContent="Send Announcement";appMessage("Could not send announcement: "+error.message,"error");}
+    };
+  }catch(error){
+    page.innerHTML="<section class='panel'><h2>🔔 Notification Centre</h2><p class='error'>Could not load notifications: "+safe(error.message)+"</p><p class='muted'>Your other app features are unaffected.</p></section>";
+  }
 }
 
 async function callAdminNotifications(action, method="GET", payload={}) {
@@ -3981,6 +4066,7 @@ if(pdfForm)pdfForm.onsubmit=async e=>{
  try{
   const uploaded=await uploadLessonMedia(file,courseId,percent=>{status.textContent="Uploading PDF… "+percent+"%";});
   await addDoc(collection(db,"courses",courseId,"lessons"),{title,topic,section,learningOutcomes:"",lessonNumber:lessons.length+1,type:"pdf",mediaUrl:uploaded.mediaUrl,mediaMime:"application/pdf",fileName:file.name,createdBy:currentUser.uid,createdAt:serverTimestamp()});
+  await notifyStudentsOfNewLesson(courseId,title);
   appMessage("PDF lesson uploaded successfully.","success");await renderLessons(courseId);
  }catch(error){status.textContent="";submit.disabled=false;appMessage("Could not upload PDF lesson: "+error.message,"error");}
 };
@@ -4131,6 +4217,7 @@ async function grantEnrollment(studentId,courseId){
       status:"active",courseId:courseId,courseTitle:course.title||"",
       grantedBy:currentUser.uid,grantedAt:serverTimestamp()
     });
+    try{await createStudentNotification(studentId,"Course access activated","Your registration for "+(course.title||"the selected course")+" has been confirmed. You can now access all lessons in this course.","access",courseId);}catch(noticeError){console.warn("Access notification could not be sent:",noticeError);}
     appMessage("Full course access granted. All lessons are unlocked.");
     await manageStudentEnrollments(studentId);
   }catch(e){appMessage("Could not grant course access: "+e.message,"error");}
@@ -4177,6 +4264,10 @@ async function deleteStudent(studentId){
 async function changeUser(id,changes,success){
 try{
 await updateDoc(doc(db,"users",id),changes);
+if(changes.status==="approved"){
+  try{await createStudentNotification(id,"Student account approved","Your Mobile Tech Room account has been approved. You can now sign in and start learning.","approval");}
+  catch(noticeError){console.warn("Approval notification could not be sent:",noticeError);}
+}
 appMessage(success);
 await renderUsers(currentTab==="students"?"student":"instructor");
 }catch(e){appMessage("Could not update account: "+e.message,"error")}
