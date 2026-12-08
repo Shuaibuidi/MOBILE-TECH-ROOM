@@ -2576,6 +2576,50 @@ async function enforceRequiredAppUpdate(){
 }
 
 
+async function checkForAppUpdates(){
+  if(!Capacitor.isNativePlatform()){
+    appMessage("App updates can be checked from the Mobile Tech Room Android app.","warning");
+    return;
+  }
+  const button=document.querySelector('[data-action="check-app-updates"]');
+  if(button){button.disabled=true;button.textContent="Checking for Updates…";}
+  try{
+    const installed=await App.getInfo();
+    const response=await fetch("https://shuaibuidi.github.io/MOBILE-TECH-ROOM/app-update.json?check="+Date.now(),{method:"GET",cache:"no-store"});
+    if(!response.ok)throw new Error("Update information is temporarily unavailable.");
+    const update=await response.json();
+    const latestCode=Number(update.latestVersionCode);
+    const minimumCode=Number(update.minimumVersionCode);
+    const installedCode=Number(installed.build);
+    if(!Number.isFinite(latestCode)||!Number.isFinite(installedCode))throw new Error("Could not read the app version.");
+    if(installedCode>=latestCode){
+      appMessage("Your Mobile Tech Room app is up to date (v"+safe(update.latestVersionName||installed.version)+").","success");
+      return;
+    }
+    const required=Number.isFinite(minimumCode)&&installedCode<minimumCode;
+    const downloadUrl=typeof update.apkUrl==="string"?update.apkUrl:"";
+    if(!downloadUrl.startsWith("https://github.com/Shuaibuidi/MOBILE-TECH-ROOM/releases/"))throw new Error("The update download link is not valid.");
+    page.innerHTML=`<section class="panel" style="max-width:620px;margin:28px auto;text-align:center;border:2px solid #35d6c0">
+      <div style="font-size:48px;margin-bottom:8px" aria-hidden="true">⬆️</div>
+      <h2 style="color:#35d6c0">${required?"App Update Required":"App Update Available"}</h2>
+      <p>${required?"Please update before continuing to learn.":"A newer version of Mobile Tech Room is available."}</p>
+      <p class="muted">Your student account, course access and lesson records are saved online.</p>
+      <p class="tag">Installed: v${safe(installed.version||"")}</p>
+      <p class="tag">Latest: v${safe(update.latestVersionName||"New version")}</p>
+      <a class="whatsapp-link" style="display:block;margin:18px auto;max-width:320px" href="${safe(downloadUrl)}" target="_blank" rel="noopener noreferrer">Download Latest APK</a>
+      <p class="muted">After installing, open Mobile Tech Room again.</p>
+      ${required?'<button id="mtrCheckUpdateAgain" class="secondary" type="button">I Have Updated — Check Again</button>':'<button id="mtrUpdateNotNow" class="secondary" type="button">Not Now</button>'}
+    </section>`;
+    $("mtrCheckUpdateAgain")?.addEventListener("click",()=>window.location.reload());
+    $("mtrUpdateNotNow")?.addEventListener("click",()=>showTab("dashboard"));
+  }catch(error){
+    appMessage("Could not check for updates. Please check your internet connection and try again.","error");
+  }finally{
+    const currentButton=document.querySelector('[data-action="check-app-updates"]');
+    if(currentButton){currentButton.disabled=false;currentButton.textContent="↻ Check for Updates";}
+  }
+}
+
 function authMessage(text){$("message").textContent=text}
 
 function switchAuth(){
@@ -3492,7 +3536,7 @@ async function renderDashboard(){
       const courseNumbers=getCourseNumberMap(courses);
       const cards=available.map(c=>`<article class="student-course" data-dashboard-course="${safe(c.id)}"><div class="student-course-cover">${c.coverImage&&/^https:\/\//i.test(c.coverImage)?`<img src="${safe(c.coverImage)}" alt="${safe(c.title)}" loading="lazy">`:`<div class="cover-placeholder">${/computer|laptop|windows/i.test(c.title)?"💻":/iphone|ios|apple/i.test(c.title)?"📱":/android|frp/i.test(c.title)?"🤖":/gsm|tool|repair/i.test(c.title)?"🛠":"📲"}</div>`}</div><div class="student-course-info"><span class="tag">Course ${courseNumbers.get(c.id)||1}</span><h3>${safe(c.title)}</h3><p>${safe(c.description||"Practical technical training and step-by-step lessons.")}</p><div class="learning-progress-track"><div class="learning-progress-fill" data-progress-bar="${safe(c.id)}" style="width:0%"></div></div><small class="muted" data-progress-label="${safe(c.id)}">Loading learning progress…</small><button data-action="open-course" data-id="${safe(c.id)}">Continue Learning →</button><div data-certificate-slot="${safe(c.id)}"></div></div></article>`).join("");
       page.innerHTML=`
-      <section class="dashboard-hero student-dashboard-hero"><p class="uppercase-accent student-platform-title">YOUR COMPLETE TECH LEARNING PLATFORM</p><p><strong>Learn • Repair • Unlock • Innovate</strong></p><div class="actions"><button data-dashboard-tab="lessons">Explore My Courses →</button><span class="tag">✓ ${safe(status.toUpperCase())} STUDENT</span></div></section>
+      <section class="dashboard-hero student-dashboard-hero"><p class="uppercase-accent student-platform-title">YOUR COMPLETE TECH LEARNING PLATFORM</p><p><strong>Learn • Repair • Unlock • Innovate</strong></p><div class="actions"><button data-dashboard-tab="lessons">Explore My Courses →</button><button class="secondary" type="button" data-action="check-app-updates">↻ Check for Updates</button><span class="tag">✓ ${safe(status.toUpperCase())} STUDENT</span></div></section>
       <div class="course-quick-stats"><div class="course-quick-stat"><strong>${available.length}</strong><span>Available courses</span></div><div class="course-quick-stat"><strong data-dashboard-total-lessons>—</strong><span>Lessons to explore</span></div><div class="course-quick-stat"><strong data-dashboard-progress>—</strong><span>Learning progress</span></div></div>
       <section class="panel"><div class="student-course-heading"><h2>Our Courses</h2><button data-dashboard-tab="lessons">View All Courses →</button></div><div class="course-grid">${cards||`<p class="muted">Lessons Are Coming. Please check again soon.</p>`}</div></section>
       ${locked.length?`<section class="panel"><h3>More Courses</h3><p class="muted">Paid courses become available after administrator approval.</p>${locked.map(c=>`<span class="tag">🔒 ${safe(c.title)}</span>`).join("")}</section>`:""}
@@ -3535,7 +3579,7 @@ async function renderDashboard(){
       const saved=JSON.parse(localStorage.getItem(statsKey)||"null");
       if(saved&&saved.values&&Date.now()-saved.savedAt<5*60*1000)cachedStats=saved.values;
     }catch(_){}
-    page.innerHTML=`<section class="dashboard-hero"><h2 class="admin-welcome">Welcome, ${safe(name)}!</h2><p><strong>Mobile Tech Room · Learn. Repair. Innovate.</strong></p><p>Your technical learning and management centre.</p></section><h3 class="dashboard-section-title">Your Overview</h3><div class="dashboard-stats"><div class="dashboard-stat"><strong data-admin-stat="students">${cachedStats?.students??"…"}</strong><span>Registered students</span></div><div class="dashboard-stat"><strong data-admin-stat="pending">${cachedStats?.pending??"…"}</strong><span>Pending approvals</span></div><div class="dashboard-stat"><strong data-admin-stat="instructors">${cachedStats?.instructors??"…"}</strong><span>Active instructors</span></div><div class="dashboard-stat"><strong data-admin-stat="courses">${cachedStats?.courses??"…"}</strong><span>Lesson topics</span></div></div><section class="panel"><h3>Quick Actions</h3><div class="dashboard-actions"><button data-dashboard-tab="students">Manage Students</button><button data-dashboard-tab="lessons">Manage Lessons</button></div></section>`;
+    page.innerHTML=`<section class="dashboard-hero"><h2 class="admin-welcome">Welcome, ${safe(name)}!</h2><p><strong>Mobile Tech Room · Learn. Repair. Innovate.</strong></p><p>Your technical learning and management centre.</p><button class="secondary" type="button" data-action="check-app-updates">↻ Check for Updates</button></section><h3 class="dashboard-section-title">Your Overview</h3><div class="dashboard-stats"><div class="dashboard-stat"><strong data-admin-stat="students">${cachedStats?.students??"…"}</strong><span>Registered students</span></div><div class="dashboard-stat"><strong data-admin-stat="pending">${cachedStats?.pending??"…"}</strong><span>Pending approvals</span></div><div class="dashboard-stat"><strong data-admin-stat="instructors">${cachedStats?.instructors??"…"}</strong><span>Active instructors</span></div><div class="dashboard-stat"><strong data-admin-stat="courses">${cachedStats?.courses??"…"}</strong><span>Lesson topics</span></div></div><section class="panel"><h3>Quick Actions</h3><div class="dashboard-actions"><button data-dashboard-tab="students">Manage Students</button><button data-dashboard-tab="lessons">Manage Lessons</button></div></section>`;
     // Reuse recent totals for an instant dashboard, then refresh them quietly in the background.
     Promise.all([getDocs(collection(db,"users")),getDocs(collection(db,"courses"))]).then(([userSnap,courseSnap])=>{
       if(currentUser?.uid!==adminId)return;
@@ -4129,6 +4173,7 @@ const action=b.dataset.action;
 const id=b.dataset.id;
 
 try{
+if(action==="check-app-updates"){await checkForAppUpdates();return;}
 if(action==="manage-instructors"&&isAdmin()){await renderUsers("instructor");return;}
 if(action==="retry-support"&&(isAdmin()||isStudent())){await renderLearningSupportRoom();return;}
 if(action==="support-load-older"){await loadOlderSupportMessages(b);return;}
