@@ -3490,7 +3490,9 @@ async function renderNotificationCentre(){
       }
     }else html+="<p class='muted'>You have no notifications yet.</p>";
     html+="</div></section>";
+    if(admin)html+="<section class='panel notification-panel' id='adminNotificationsPanel'><h2>Existing account activity</h2><p class='muted'>Loading account activity...</p></section>";
     page.innerHTML=html;
+    if(admin)await renderAdminNotifications();
     page.querySelectorAll("[data-notice-read]").forEach(button=>button.addEventListener("click",async()=>{
       button.disabled=true;
       try{await updateDoc(doc(db,"notifications",button.dataset.noticeRead),{read:true,readAt:serverTimestamp()});await renderNotificationCentre();}
