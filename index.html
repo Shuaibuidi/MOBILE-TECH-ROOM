@@ -2593,7 +2593,11 @@ async function checkForAppUpdates(){
     const installedCode=Number(installed.build);
     if(!Number.isFinite(latestCode)||!Number.isFinite(installedCode))throw new Error("Could not read the app version.");
     if(installedCode>=latestCode){
-      appMessage("Your Mobile Tech Room app is up to date (v"+safe(update.latestVersionName||installed.version)+").","success");
+      if(button){
+        button.textContent="Your app is up to date (v"+safe(update.latestVersionName||installed.version)+")";
+        button.disabled=false;
+        button.setAttribute("aria-live","polite");
+      }
       return;
     }
     const required=Number.isFinite(minimumCode)&&installedCode<minimumCode;
@@ -2616,7 +2620,12 @@ async function checkForAppUpdates(){
     appMessage("Could not check for updates. Please check your internet connection and try again.","error");
   }finally{
     const currentButton=document.querySelector('[data-action="check-app-updates"]');
-    if(currentButton){currentButton.disabled=false;currentButton.textContent="↻ Check for Updates";}
+    if(currentButton){
+      currentButton.disabled=false;
+      if(!currentButton.textContent.startsWith("Your app is up to date (v")){
+        currentButton.textContent="↻ Check for Updates";
+      }
+    }
   }
 }
 
