@@ -2155,8 +2155,8 @@ function startWhatsAppCoursePayment(courseId){
  const studentName=profile?.fullName||currentUser.displayName||"Student";
  const studentEmail=profile?.email||currentUser.email||"Not provided";
  const studentPhone=profile?.phone||"Not provided";
- const courseFee="MK "+Number(course.price||0).toLocaleString("en-US");
- const message="Hello Mobile Tech Room,\nI would like to pay for a course to start accessing its lessons.\n\nStudent name: "+studentName+"\nEmail: "+studentEmail+"\nPhone: "+studentPhone+"\nCourse: "+String(course.title||"")+"\nCourse fee: "+courseFee+"\n\nPlease send me the payment details and help me activate access after payment."; 
+ const registrationFee="MK "+Number(course.price||0).toLocaleString("en-US");
+ const message="Hello Mobile Tech Room,\nI would like to pay the registration fee for a course to access its lessons.\n\nStudent name: "+studentName+"\nEmail: "+studentEmail+"\nPhone: "+studentPhone+"\nCourse: "+String(course.title||"")+"\nRegistration fee: "+registrationFee+"\n\nPlease send me the payment details and help me activate access after payment."; 
  const whatsappUrl="https://wa.me/265999290495?text="+encodeURIComponent(message);
  const link=document.createElement("a");link.href=whatsappUrl;link.target="_blank";link.rel="noopener noreferrer";
  document.body.append(link);link.click();link.remove();
@@ -3714,7 +3714,7 @@ try{
    html+="<label class='muted'>Assessment and certificate</label><textarea id='overviewAssessment' placeholder='Explain quizzes, practical work, final assessment and certificate requirements'></textarea>";
    
    html+="<label class='muted'>Course access</label><select id='courseAccess'><option value='free'>Free</option><option value='paid'>Paid</option></select>";
-   html+="<div id='coursePriceField' class='hidden'><label class='muted'>Course fee Monthly (MK)</label><input id='coursePrice' type='number' min='1' step='1' placeholder='e.g. 25000'></div>";
+   html+="<div id='coursePriceField' class='hidden'><label class='muted'>Registration fee (MK)</label><input id='coursePrice' type='number' min='1' step='1' placeholder='e.g. 25000'></div>";
    html+="<button type='submit'>Save Course Information</button></form></section>";
  }
  html+="</div>";
@@ -3758,7 +3758,7 @@ try{
        const title=$("courseTitle").value.trim();
        if(!title){appMessage("Enter the course name.","error");return;}
        const accessType=access.value;
-       if(accessType==="paid"&&(!price.value||Number(price.value)<=0)){appMessage("Enter a valid course fee.","error");return;}
+       if(accessType==="paid"&&(!price.value||Number(price.value)<=0)){appMessage("Enter a valid registration fee.","error");return;}
        const payload={title,category:"Technology",description:$("overviewDescription").value.trim(),duration:$("overviewDuration").value.trim()||"3 months (12 weeks)",learningSchedule:"",learningMethod:$("overviewMethod").value.trim(),learningOutcomes:$("overviewOutcomes").value.trim(),requirements:$("overviewRequirements").value.trim(),assessment:$("overviewAssessment").value.trim(),curriculum:"",accessType,price:accessType==="paid"?Number(price.value):0,createdBy:currentUser.uid,status:"published",updatedAt:serverTimestamp()};
        if(!savedCourseId)savedCourseId=doc(collection(db,"courses")).id;
        await setDoc(doc(db,"courses",savedCourseId),{...payload,...(courses.find(course=>course.id===savedCourseId)?.createdAt?{}:{createdAt:serverTimestamp()})},{merge:true});
@@ -3784,7 +3784,7 @@ async function renderCourseDetails(id){
  const info=(v)=>v?formatLessonContent(v):"<p class='muted'>The instructor will add this information.</p>";
  let html="<div class='panel'><button class='secondary' data-action='back-courses'>← All Courses</button><h2>"+safe(course.title)+"</h2>"+info(course.description)+"<p><strong>Duration:</strong> "+safe(course.duration||"3 months (12 weeks)")+"</p></div>";
  html+="<div class='panel'><h3>How students will learn</h3>"+info(course.learningMethod)+"</div><div class='panel'><h3>Skills students will gain</h3>"+info(course.learningOutcomes)+"</div><div class='panel'><h3>Course requirements</h3>"+info(course.requirements)+"</div><div class='panel'><h3>Assessment and certificate</h3>"+info(course.assessment)+"</div>";
- if(course.accessType==="paid")html+="<div class='panel'><h3>Course fee: MK "+safe(Number(course.price||0).toLocaleString("en-US"))+"</h3><p class='muted'>Contact us on WhatsApp to arrange payment. An administrator will activate your course access after confirming payment.</p>"+(isStudent()?"<button data-action='pay-course' data-id='"+safe(id)+"'>Pay Now on WhatsApp</button>":"")+"</div>";
+ if(course.accessType==="paid")html+="<div class='panel'><h3>Registration fee: MK "+safe(Number(course.price||0).toLocaleString("en-US"))+"</h3><p class='muted'>Contact us on WhatsApp to arrange payment. An administrator will activate your course access after confirming payment.</p>"+(isStudent()?"<button data-action='pay-course' data-id='"+safe(id)+"'>Pay Now on WhatsApp</button>":"")+"</div>";
  else if(isStudent())html+="<div class='panel'><button data-action='open-course' data-id='"+safe(id)+"'>Start Learning</button></div>";
  if(isStaff())html+="<div class='panel'><h3>Course Lesson Management</h3><p class='muted'>Open this section to view all lessons already saved for this course, add new lessons, or manage existing lessons.</p><button data-action='open-course' data-id='"+safe(id)+"'>Manage Lessons →</button><button class='secondary' data-action='back-courses'>Back to Courses and Lessons</button></div>";
  page.innerHTML=html+supportContactPanel(true);
@@ -3800,7 +3800,7 @@ const enrollment=await getDoc(doc(db,"users",currentUser.uid,"enrollments",id));
 if(!enrollment.exists()||enrollment.data().status!=="active"){
 page.innerHTML=`<div class="panel">
 <h2>${safe(selectedCourse.title)}</h2>
-<p>This is a paid course. One payment gives access to every lesson in this course.</p>
+<p>This is a paid course. One registration fee gives access to every lesson in this course.</p>
 <p class="muted">Contact us on WhatsApp to arrange payment. Once payment is confirmed, an administrator will activate access to every lesson in this course.</p>
 <button data-action="pay-course" data-id="${safe(id)}">Pay Now on WhatsApp — MK ${safe(Number(selectedCourse.price??0).toLocaleString("en-US"))}</button>
 <button class="secondary" data-action="back-courses">Back to Lessons</button>
@@ -4322,7 +4322,7 @@ const translations={
 "Course access":"Mwayi wolowa muphunziro",
 "Free":"Zaulere",
 "Paid":"Lolipidwa",
-"Course fee Monthly (MK)":"Ndalama za phunziro pamwezi (MK)",
+"Registration fee (MK)":"Ndalama zolembetsera (MK)",
 "e.g. 25000":"mwachitsanzo, 25000",
 "Save Course Information":"Sungani Zambiri za Phunziro",
 "Lessons":"Maphunziro",
@@ -4350,7 +4350,7 @@ const translations={
 "More Courses":"Maphunziro Ena",
 "View Course":"Onani Phunziro",
 "Enter the course name.":"Lembani dzina la phunziro.",
-"Enter a valid course fee.":"Lembani ndalama zolondola za phunziro.",
+"Enter a valid registration fee.":"Lembani ndalama zolondola zolembetsera.",
 "Course":"Phunziro",
 "Home":"Kunyumba",
 "Dashboard":"Mwachidule",
