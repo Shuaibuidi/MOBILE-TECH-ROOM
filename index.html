@@ -3551,7 +3551,7 @@ async function renderDashboard(){
           ]);
           const lessons=lessonSnap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.lessonNumber||0)-(b.lessonNumber||0));
           return {course:c,count:lessonSnap.size,progress,lessons};
-        }catch(_){return {course:c,count:0,progress:null};}
+        }catch(_){return {course:c,count:0,progress:null,lessons:[]};}
       })).then(results=>{
         if(currentUser?.uid!==studentId||currentTab!=="dashboard")return;
         let totalLessons=0,completedLessons=0,continueChoice=null,savedCourseId="";
@@ -3906,7 +3906,7 @@ const renderReferenceMedia=(lesson)=>{
  const percent=Math.round(completed.filter(id=>lessons.some(l=>l.id===id)).length/lessons.length*100);
  page.innerHTML=`<section class="panel"><button class="secondary" data-action="back-courses">← All Courses</button><h2>${safe(selectedCourse.title)}</h2><p>${formatLessonContent(selectedCourse.description||"Follow the lessons in order and practise each skill safely.")}</p><div class="learning-progress-label"><strong>${completed.filter(id=>lessons.some(l=>l.id===id)).length} of ${lessons.length} lessons completed</strong><strong>${percent}%</strong></div><div class="learning-progress-track"><div class="learning-progress-fill" style="width:${percent}%"></div></div></section><section class="panel"><div class="student-course-heading"><h2>Lessons List</h2><span class="tag">${lessons.length} lessons</span></div><ol class="lesson-list">${lessons.map(renderStudentLesson).join("")}</ol></section>`;
  page.innerHTML+=certificateCard(selectedCourse,progressRecord);
- if(currentUser){let lastLessonId="";try{lastLessonId=localStorage.getItem("mtr_last_lesson_"+currentUser.uid+"_"+courseId)||"";}catch(_){}const resumeLesson=lessons.find(l=>l.id===lastLessonId)||lessons.find(l=>!completed.includes(l.id));if(resumeLesson)setTimeout(()=>page.querySelector('[data-student-lesson="'+CSS.escape(resumeLesson.id)+'"]')?.scrollIntoView({behavior:"auto",block:"start"}),80);}
+ if(currentUser){let lastLessonId="";try{lastLessonId=localStorage.getItem("mtr_last_lesson_"+currentUser.uid+"_"+courseId)||"";}catch(_){}const resumeLesson=lessons.find(l=>!completed.includes(l.id))||lessons.find(l=>l.id===lastLessonId);if(resumeLesson)setTimeout(()=>page.querySelector('[data-student-lesson="'+CSS.escape(resumeLesson.id)+'"]')?.scrollIntoView({behavior:"auto",block:"start"}),80);}
  page.innerHTML+=supportContactPanel(true);
  page.onclick=async event=>{
    const button=event.target.closest('[data-action="student-complete"]');if(!button)return;
