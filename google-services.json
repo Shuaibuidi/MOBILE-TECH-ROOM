@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "620229324084",
+    "project_id": "mobile-tech-room",
+    "storage_bucket": "mobile-tech-room.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:620229324084:android:69c81191924f285cdfc961",
+        "android_client_info": {
+          "package_name": "mw.siatech.mobiletechroom"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "620229324084-8hq27tv4glfobofhbagkhu6brj00oc74.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCSS0F2Y4vLgGGUDHNRRhF7KaQTbfj56dw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "620229324084-8hq27tv4glfobofhbagkhu6brj00oc74.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
