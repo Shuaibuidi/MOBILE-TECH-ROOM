@@ -78,6 +78,13 @@ export default async ({ req, res, error, log }) => {
       return json(res, { success: true });
     }
 
+    if (action === "unregister-token") {
+      const fcmToken = String(body.token || "").trim();
+      if (!fcmToken) return json(res, { success: false, error: "Device token is required." }, 400);
+      await db.collection("deviceTokens").doc(decoded.uid).collection("tokens").doc(tokenId(fcmToken)).delete();
+      return json(res, { success: true });
+    }
+
     if (action === "send-to-user") {
       if (user.status !== "approved" || user.role !== "admin") {
         return json(res, { success: false, error: "Only an approved administrator can send push notifications." }, 403);
