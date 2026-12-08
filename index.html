@@ -3538,7 +3538,8 @@ async function renderDashboard(){
       page.innerHTML=`
       <section class="dashboard-hero student-dashboard-hero"><p class="uppercase-accent student-platform-title">YOUR COMPLETE TECH LEARNING PLATFORM</p><p><strong>Learn • Repair • Unlock • Innovate</strong></p><div class="actions"><button data-dashboard-tab="lessons">Explore My Courses →</button><button class="secondary" type="button" data-action="check-app-updates">↻ Check for Updates</button><span class="tag">✓ ${safe(status.toUpperCase())} STUDENT</span></div></section>
       <div class="course-quick-stats"><div class="course-quick-stat"><strong>${available.length}</strong><span>Available courses</span></div><div class="course-quick-stat"><strong data-dashboard-total-lessons>—</strong><span>Lessons to explore</span></div><div class="course-quick-stat"><strong data-dashboard-progress>—</strong><span>Learning progress</span></div></div>
-      <section class="panel"><div class="student-course-heading"><h2>Our Courses</h2><button data-dashboard-tab="lessons">View All Courses →</button></div><div class="course-grid">${cards||`<p class="muted">Lessons Are Coming. Please check again soon.</p>`}</div></section>
+      <section class="panel" data-continue-slot hidden></section>
+       <section class="panel"><div class="student-course-heading"><h2>Our Courses</h2><button data-dashboard-tab="lessons">View All Courses →</button></div><div class="course-grid">${cards||`<p class="muted">Lessons Are Coming. Please check again soon.</p>`}</div></section>
       ${locked.length?`<section class="panel"><h3>More Courses</h3><p class="muted">Paid courses become available after administrator approval.</p>${locked.map(c=>`<span class="tag">🔒 ${safe(c.title)}</span>`).join("")}</section>`:""}
       <section class="panel"><h3>Learn with every format</h3><div class="course-quick-stats"><div class="course-quick-stat"><strong>▶</strong><span>Video lessons</span></div><div class="course-quick-stat"><strong>♫</strong><span>Audio tutorials</span></div><div class="course-quick-stat"><strong>PDF</strong><span>Guides &amp; manuals</span></div></div><p class="muted">Study with videos, listen to audio explanations, read PDF manuals and inspect pictures or diagrams inside each lesson.</p></section>${supportContactPanel()}`;
       // Load lesson totals and progress after the dashboard is already visible.
@@ -3548,13 +3549,19 @@ async function renderDashboard(){
             getDocs(collection(db,"courses",c.id,"lessons")),
             getCourseProgress(c.id)
           ]);
-          return {course:c,count:lessonSnap.size,progress};
-        }catch(_){return {course:c,count:0,progress:null};}
+          const lessons=lessonSnap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.lessonNumber||0)-(b.lessonNumber||0));
+          return {course:c,count:lessonSnap.size,progress,lessons};
+        }catch(_){return {course:c,count:0,progress:null,lessons:[]};}
       })).then(results=>{
         if(currentUser?.uid!==studentId||currentTab!=="dashboard")return;
-        let totalLessons=0,completedLessons=0;
-        results.forEach(({course,count,progress})=>{
-          const done=progress?.completedLessonIds?.length||0;
+        let totalLessons=0,completedLessons=0,continueChoice=null,savedCourseId="";
+        try{savedCourseId=localStorage.getItem("mtr_last_course_"+studentId)||"";}catch(_){}
+        results.forEach(({course,count,progress,lessons})=>{
+          const completedIds=progress?.completedLessonIds||[];
+          const done=completedIds.length;
+          const nextLesson=lessons.find(lesson=>!completedIds.includes(lesson.id));
+          if(!continueChoice&&count&&nextLesson)continueChoice={course,lesson:nextLesson};
+          if(savedCourseId===course.id&&count)continueChoice={course,lesson:nextLesson||lessons[lessons.length-1]};
           totalLessons+=count;completedLessons+=done;
           const bar=Array.from(page.querySelectorAll("[data-progress-bar]")).find(el=>el.dataset.progressBar===course.id);
           const label=Array.from(page.querySelectorAll("[data-progress-label]")).find(el=>el.dataset.progressLabel===course.id);
@@ -3563,6 +3570,11 @@ async function renderDashboard(){
           if(label)label.textContent=done+"/"+count+" lessons completed";
           if(slot&&progress?.certificateId)slot.innerHTML=certificateCard(course,progress);
         });
+        const continueSlot=page.querySelector("[data-continue-slot]");
+        if(continueSlot&&continueChoice){
+          continueSlot.hidden=false;
+          continueSlot.innerHTML=`<div class="student-course-heading"><h2>▶ Continue Learning</h2><span class="tag">Pick up where you left off</span></div><p><strong>${safe(continueChoice.course.title)}</strong></p><p class="muted">${safe(continueChoice.lesson?.title||"You have completed this course. Review your lessons anytime.")}</p><button data-action="open-course" data-id="${safe(continueChoice.course.id)}">${continueChoice.lesson?"Continue This Course →":"Review Completed Course →"}</button>`;
+        }
         const total=page.querySelector("[data-dashboard-total-lessons]");
         const percent=page.querySelector("[data-dashboard-progress]");
         if(total)total.textContent=String(totalLessons);
@@ -3628,15 +3640,21 @@ async function renderProgress(){
       const activeIds=new Set(enrollmentSnap.docs.filter(d=>d.data().status==="active").map(d=>d.id));
       const visible=courses.filter(c=>c.accessType!=="paid"||activeIds.has(c.id));
       const rows=await Promise.all(visible.map(async c=>{
-        let total=0,done=0,progress=null;
-        try{const [snap,p]=await Promise.all([getDocs(collection(db,"courses",c.id,"lessons")),getCourseProgress(c.id)]);total=snap.size;progress=p;done=p.completedLessonIds.length;}catch(_){}
-        return {course:c,total,done,progress};
+        let total=0,done=0,progress=null,completedTitles=[];
+        try{
+          const [snap,p]=await Promise.all([getDocs(collection(db,"courses",c.id,"lessons")),getCourseProgress(c.id)]);
+          const lessons=snap.docs.map(d=>({id:d.id,...d.data()}));
+          total=lessons.length;progress=p;done=(p.completedLessonIds||[]).length;
+          const completedSet=new Set(p.completedLessonIds||[]);
+          completedTitles=lessons.filter(l=>completedSet.has(l.id)).map(l=>l.title||"Untitled lesson");
+        }catch(_){}
+        return {course:c,total,done,progress,completedTitles};
       }));
       const total=rows.reduce((n,r)=>n+r.total,0),done=rows.reduce((n,r)=>n+r.done,0);
       const pct=total?Math.round(done/total*100):0;
       page.innerHTML=`<section class="dashboard-hero"><p class="uppercase-accent">YOUR LEARNING JOURNEY</p><h2>My Progress</h2><p>Every lesson completed takes you one step closer to becoming a skilled technician.</p></section>
       <div class="dashboard-stats"><div class="dashboard-stat"><strong>${visible.length}</strong><span>Courses available</span></div><div class="dashboard-stat"><strong>${done}</strong><span>Lessons completed</span></div><div class="dashboard-stat"><strong>${total}</strong><span>Total lessons</span></div><div class="dashboard-stat"><strong>${pct}%</strong><span>Overall progress</span></div></div>
-      <section class="panel"><h2>Course progress</h2>${rows.length?rows.map(r=>`<div class="progress-course-row"><div class="progress-course-head"><strong>${safe(r.course.title)}</strong><span>${r.done}/${r.total}</span></div><div class="learning-progress-track"><div class="learning-progress-fill" style="width:${r.total?Math.round(r.done/r.total*100):0}%"></div></div><button data-dashboard-tab="lessons" class="secondary">Continue learning</button>${certificateCard(r.course,r.progress)}</div>`).join(""):"<p class='muted'>No courses are available yet.</p>"}</section>`;
+      <section class="panel"><h2>Course progress</h2>${rows.length?rows.map(r=>`<div class="progress-course-row"><div class="progress-course-head"><strong>${safe(r.course.title)}</strong><span>${r.done}/${r.total}</span></div><div class="learning-progress-track"><div class="learning-progress-fill" style="width:${r.total?Math.round(r.done/r.total*100):0}%"></div></div>${r.completedTitles.length?`<details class="completed-lessons-list"><summary>✓ View completed lessons (${r.completedTitles.length})</summary><ul>${r.completedTitles.map(title=>`<li>${safe(title)}</li>`).join("")}</ul></details>`:"<p class='muted'>No lessons completed in this course yet.</p>"}<button data-dashboard-tab="lessons" class="secondary">Continue learning</button>${certificateCard(r.course,r.progress)}</div>`).join(""):"<p class='muted'>No courses are available yet.</p>"}</section>`;
     }else{
       const totals=await Promise.all(courses.map(async c=>{try{return (await getDocs(collection(db,"courses",c.id,"lessons"))).size}catch(_){return 0}}));
       page.innerHTML=`<section class="dashboard-hero"><p class="uppercase-accent">ACADEMY OVERVIEW</p><h2>Learning Progress</h2><p>Review the courses and lesson materials currently available in Mobile Tech Room.</p></section><div class="dashboard-stats"><div class="dashboard-stat"><strong>${courses.length}</strong><span>Courses</span></div><div class="dashboard-stat"><strong>${totals.reduce((a,b)=>a+b,0)}</strong><span>Lessons</span></div><div class="dashboard-stat"><strong>${courses.filter(c=>c.status==="published").length}</strong><span>Published courses</span></div></div><section class="panel"><h2>Course activity</h2>${courses.map((c,i)=>`<div class="progress-course-row"><strong>${safe(c.title)}</strong><p class="muted">${totals[i]} lessons · ${safe(c.status||"draft")}</p></div>`).join("")||"<p class='muted'>No courses found.</p>"}</section>`;
@@ -3837,6 +3855,7 @@ async function renderCourseDetails(id){
 async function openCourse(id){
 selectedCourse=courses.find(c=>c.id===id);
 if(!selectedCourse){appMessage("Course not found.","error");return}
+if(isStudent()&&currentUser){try{localStorage.setItem("mtr_last_course_"+currentUser.uid,id);}catch(_){}}
 
 if(isStudent()){
 if(selectedCourse.accessType==="paid"){
@@ -3887,12 +3906,14 @@ const renderReferenceMedia=(lesson)=>{
  const percent=Math.round(completed.filter(id=>lessons.some(l=>l.id===id)).length/lessons.length*100);
  page.innerHTML=`<section class="panel"><button class="secondary" data-action="back-courses">← All Courses</button><h2>${safe(selectedCourse.title)}</h2><p>${formatLessonContent(selectedCourse.description||"Follow the lessons in order and practise each skill safely.")}</p><div class="learning-progress-label"><strong>${completed.filter(id=>lessons.some(l=>l.id===id)).length} of ${lessons.length} lessons completed</strong><strong>${percent}%</strong></div><div class="learning-progress-track"><div class="learning-progress-fill" style="width:${percent}%"></div></div></section><section class="panel"><div class="student-course-heading"><h2>Lessons List</h2><span class="tag">${lessons.length} lessons</span></div><ol class="lesson-list">${lessons.map(renderStudentLesson).join("")}</ol></section>`;
  page.innerHTML+=certificateCard(selectedCourse,progressRecord);
+ if(currentUser){let lastLessonId="";try{lastLessonId=localStorage.getItem("mtr_last_lesson_"+currentUser.uid+"_"+courseId)||"";}catch(_){}const resumeLesson=lessons.find(l=>!completed.includes(l.id))||lessons.find(l=>l.id===lastLessonId);if(resumeLesson)setTimeout(()=>page.querySelector('[data-student-lesson="'+CSS.escape(resumeLesson.id)+'"]')?.scrollIntoView({behavior:"auto",block:"start"}),80);}
  page.innerHTML+=supportContactPanel(true);
  page.onclick=async event=>{
    const button=event.target.closest('[data-action="student-complete"]');if(!button)return;
    const lessonId=button.dataset.id;button.disabled=true;
    try{
      const saved=await requestCourseProgress(courseId,lessonId);completed=saved.completedLessonIds||completed;
+     if(currentUser){try{localStorage.setItem("mtr_last_course_"+currentUser.uid,courseId);localStorage.setItem("mtr_last_lesson_"+currentUser.uid+"_"+courseId,lessonId);}catch(_){}}
      if(saved.certificateId){await renderLessons(courseId);return;}
      const card=button.closest(".student-published-lesson");
      if(card){button.textContent="✓ Completed";button.classList.remove("student-lesson-done");button.classList.add("secondary");const label=card.querySelector(".reference-completion");if(label)label.textContent="✓ Lesson completed";const next=card.nextElementSibling;if(next&&next.classList.contains("student-published-lesson"))setTimeout(()=>next.scrollIntoView({behavior:"smooth",block:"start"}),250);}
@@ -4195,6 +4216,7 @@ if(action==="view-media"||action==="open-secure-media"){
   const mediaType=b.dataset.mediaType||"",mediaTitle=b.dataset.mediaTitle||"Lesson media";
   const secureAudio=action==="open-secure-media"&&mediaType==="audio";
   const courseId=b.dataset.courseId||selectedCourse?.id||"";
+  if(isStudent()&&currentUser&&courseId){try{localStorage.setItem("mtr_last_course_"+currentUser.uid,courseId);const lessonCard=b.closest("[data-student-lesson]");if(lessonCard?.dataset.studentLesson)localStorage.setItem("mtr_last_lesson_"+currentUser.uid+"_"+courseId,lessonCard.dataset.studentLesson);}catch(_){}}
   let securePdfSource=null;
   if(action==="open-secure-media"&&!secureAudio){const secured=await requestSecureLessonMedia(mediaUrl,courseId,mediaType);if(mediaType==="pdf"&&secured&&typeof secured==="object")securePdfSource=secured;else mediaUrl=secured;}
   if(!securePdfSource&&!/^(https:\/\/.+|blob:)/i.test(mediaUrl)){appMessage("This media link is not valid.","error");return;}
