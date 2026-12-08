@@ -3448,6 +3448,26 @@ async function createStudentNotification(recipientId,title,message,type="info",c
     courseId:courseId||"",read:false,createdBy:currentUser.uid,createdAt:serverTimestamp()
   });
 }
+
+async function notifyStudentsOfNewLesson(courseId,lessonTitle){
+  if(!isAdmin())return;
+  try{
+    const courseSnap=await getDoc(doc(db,"courses",courseId));
+    if(!courseSnap.exists())return;
+    const course=courseSnap.data();
+    const usersSnap=await getDocs(collection(db,"users"));
+    for(const studentDoc of usersSnap.docs){
+      const student=studentDoc.data();
+      if(student.role!=="student"||student.status!=="approved")continue;
+      if(course.accessType==="paid"){
+        const enrollment=await getDoc(doc(db,"users",studentDoc.id,"enrollments",courseId));
+        if(!enrollment.exists()||enrollment.data().status!=="active")continue;
+      }
+      await createStudentNotification(studentDoc.id,"New lesson available",lessonTitle+" has been added to "+(course.title||"your course")+". Open Mobile Tech Room to start learning.","lesson",courseId);
+    }
+  }catch(error){console.warn("New lesson notifications could not be sent:",error);}
+}
+
 async function renderNotificationCentre(){
   const admin=isAdmin(),student=isStudent();
   if(!admin&&!student)return;
@@ -4044,6 +4064,7 @@ if(pdfForm)pdfForm.onsubmit=async e=>{
  try{
   const uploaded=await uploadLessonMedia(file,courseId,percent=>{status.textContent="Uploading PDF… "+percent+"%";});
   await addDoc(collection(db,"courses",courseId,"lessons"),{title,topic,section,learningOutcomes:"",lessonNumber:lessons.length+1,type:"pdf",mediaUrl:uploaded.mediaUrl,mediaMime:"application/pdf",fileName:file.name,createdBy:currentUser.uid,createdAt:serverTimestamp()});
+  await notifyStudentsOfNewLesson(courseId,title);
   appMessage("PDF lesson uploaded successfully.","success");await renderLessons(courseId);
  }catch(error){status.textContent="";submit.disabled=false;appMessage("Could not upload PDF lesson: "+error.message,"error");}
 };
