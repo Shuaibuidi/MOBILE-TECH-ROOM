@@ -2147,39 +2147,19 @@ function supportContactPanel(compact=false){
  const href="https://wa.me/265999290495?text="+encodeURIComponent(message);
  return `<section class="support-contact-card ${compact?"support-contact-compact":""}"><div class="support-contact-copy"><strong>Need help with a course or lesson?</strong><p>Contact your instructor directly on WhatsApp.</p></div><a class="support-whatsapp-button" href="${href}" target="_blank" rel="noopener noreferrer" aria-label="Contact Mobile Tech Room Instructor on WhatsApp"><span aria-hidden="true">◉</span> WhatsApp Support</a></section>`;
 }
-const PAYCHANGU_FUNCTION_URL="https://starter-function-52z5.sgp.appwrite.run";
-
-async function startPayChanguCheckout(courseId){
- if(!currentUser){appMessage("Please sign in before paying for a course.","warning");return;}
+function startWhatsAppCoursePayment(courseId){
+ if(!currentUser){appMessage("Please sign in before requesting course access.","warning");return;}
  const course=courses.find(item=>item.id===courseId)||selectedCourse;
  if(!course){appMessage("This course could not be found. Please refresh and try again.","error");return;}
  if(course.accessType!=="paid"){appMessage("This course does not require payment.","warning");return;}
- const button=document.querySelector('[data-action="pay-course"][data-id="'+CSS.escape(courseId)+'"]');
- if(button){button.disabled=true;button.textContent="Connecting to PayChangu…";}
- try{
-  const token=await currentUser.getIdToken();
-  const form=document.createElement("form");
-  form.method="POST";form.action=PAYCHANGU_FUNCTION_URL;form.style.display="none";
-  for(const [name,value] of Object.entries({action:"create-checkout",courseId,firebaseIdToken:token})){
-   const input=document.createElement("input");input.type="hidden";input.name=name;input.value=value;form.append(input);
-  }
-  document.body.append(form);form.submit();
- }catch(error){
-  if(button){button.disabled=false;button.textContent="Pay with PayChangu";}
-  appMessage(error.message||"Could not start payment. Please try again.","error");
- }
-}
-
-async function handlePayChanguReturn(){
- const params=new URLSearchParams(window.location.search),payment=params.get("payment");
- if(!payment)return;
- window.history.replaceState({},document.title,window.location.pathname+window.location.hash);
- if(payment==="return"){
-  appMessage("Thank you. We are checking your payment. Your course will unlock automatically once PayChangu confirms it.","success");
-  try{await showTab("dashboard");}catch(_){}
- }else if(payment==="cancelled"){
-  appMessage("Payment was not completed. You can try again when you are ready.","warning");
- }
+ const studentName=profile?.fullName||currentUser.displayName||"Student";
+ const studentEmail=profile?.email||currentUser.email||"Not provided";
+ const studentPhone=profile?.phone||"Not provided";
+ const courseFee="MK "+Number(course.price||0).toLocaleString("en-US");
+ const message="Hello Mobile Tech Room,\nI would like to pay for a course to start accessing its lessons.\n\nStudent name: "+studentName+"\nEmail: "+studentEmail+"\nPhone: "+studentPhone+"\nCourse: "+String(course.title||"")+"\nCourse fee: "+courseFee+"\n\nPlease send me the payment details and help me activate access after payment."; 
+ const whatsappUrl="https://wa.me/265999290495?text="+encodeURIComponent(message);
+ const link=document.createElement("a");link.href=whatsappUrl;link.target="_blank";link.rel="noopener noreferrer";
+ document.body.append(link);link.click();link.remove();
 }
 
 async function requestCourseProgress(courseId,lessonId=null){
@@ -2546,6 +2526,56 @@ function isInstructor(){return profile?.role==="instructor"&&profile?.status==="
 function isStaff(){return isAdmin()||isInstructor()}
 function isStudent(){return profile?.role==="student"&&profile?.status==="approved"}
 
+// Mandatory APK update check for approved students. The website remains available;
+// only native Android apps are gated. The first release using this checker is the
+// one-time transition build; older APKs cannot receive a remote code change.
+async function enforceRequiredAppUpdate(){
+  if(!Capacitor.isNativePlatform()||!isStudent())return false;
+  let controller=null;
+  let timeoutId=null;
+  try{
+    const installed=await App.getInfo();
+    controller=new AbortController();
+    timeoutId=setTimeout(()=>controller.abort(),8000);
+    const response=await fetch("https://shuaibuidi.github.io/MOBILE-TECH-ROOM/app-update.json?check="+Date.now(),{
+      method:"GET",
+      cache:"no-store",
+      signal:controller.signal
+    });
+    if(!response.ok)return false;
+    const update=await response.json();
+    const minimumCode=Number(update.minimumVersionCode);
+    const installedCode=Number(installed.build);
+    if(!Number.isFinite(minimumCode)||!Number.isFinite(installedCode)||installedCode>=minimumCode)return false;
+    const downloadUrl=typeof update.apkUrl==="string"?update.apkUrl:"";
+    if(!downloadUrl.startsWith("https://github.com/Shuaibuidi/MOBILE-TECH-ROOM/releases/"))return false;
+    $("navigation").innerHTML="";
+    const mobileNav=$("mobileBottomNav");
+    if(mobileNav)mobileNav.style.display="none";
+    $("globalCourseSearch")?.classList.add("hidden");
+    page.innerHTML=`
+      <section class="panel" style="max-width:620px;margin:28px auto;text-align:center;border:2px solid #35d6c0">
+        <div style="font-size:48px;margin-bottom:8px" aria-hidden="true">⬆️</div>
+        <h2 style="color:#35d6c0">App Update Required</h2>
+        <p>A newer version of Mobile Tech Room is required before you can continue learning.</p>
+        <p class="muted">Your student account, course access and lesson records are saved online. Updating the app will not delete them.</p>
+        <p class="tag">Latest version: ${safe(update.latestVersionName||"New version")}</p>
+        <a class="whatsapp-link" style="display:block;margin:18px auto;max-width:320px" href="${safe(downloadUrl)}" target="_blank" rel="noopener noreferrer">Download Latest APK</a>
+        <p class="muted">After installing the update, open Mobile Tech Room again.</p>
+        <button id="mtrCheckUpdateAgain" class="secondary" type="button">I Have Updated — Check Again</button>
+      </section>`;
+    $("mtrCheckUpdateAgain")?.addEventListener("click",()=>window.location.reload());
+    return true;
+  }catch(error){
+    // If the phone is offline or the update service cannot be reached, do not
+    // lock a student out. Firebase will still control access to online content.
+    return false;
+  }finally{
+    if(timeoutId)clearTimeout(timeoutId);
+  }
+}
+
+
 function authMessage(text){$("message").textContent=text}
 
 function switchAuth(){
@@ -2789,9 +2819,10 @@ page.innerHTML=`<div class="panel">
 $("navigation").innerHTML="";
 return;
 }
+if(await enforceRequiredAppUpdate())return;
 buildNavigation();
 await showTab("dashboard");
-if(typeof handlePayChanguReturn==="function")await handlePayChanguReturn();
+
 }catch(e){
 page.innerHTML=`<div class="panel">Unable to load account: ${safe(e.message)}</div>`;
 }
@@ -3753,7 +3784,7 @@ async function renderCourseDetails(id){
  const info=(v)=>v?formatLessonContent(v):"<p class='muted'>The instructor will add this information.</p>";
  let html="<div class='panel'><button class='secondary' data-action='back-courses'>← All Courses</button><h2>"+safe(course.title)+"</h2>"+info(course.description)+"<p><strong>Duration:</strong> "+safe(course.duration||"3 months (12 weeks)")+"</p></div>";
  html+="<div class='panel'><h3>How students will learn</h3>"+info(course.learningMethod)+"</div><div class='panel'><h3>Skills students will gain</h3>"+info(course.learningOutcomes)+"</div><div class='panel'><h3>Course requirements</h3>"+info(course.requirements)+"</div><div class='panel'><h3>Assessment and certificate</h3>"+info(course.assessment)+"</div>";
- if(course.accessType==="paid")html+="<div class='panel'><h3>Course fee: MK "+safe(Number(course.price||0).toLocaleString("en-US"))+"</h3><p class='muted'>Actual lesson materials unlock after payment is confirmed.</p>"+(isStudent()?"<button data-action='pay-course' data-id='"+safe(id)+"'>Enrol and Pay</button>":"")+"</div>";
+ if(course.accessType==="paid")html+="<div class='panel'><h3>Course fee: MK "+safe(Number(course.price||0).toLocaleString("en-US"))+"</h3><p class='muted'>Contact us on WhatsApp to arrange payment. An administrator will activate your course access after confirming payment.</p>"+(isStudent()?"<button data-action='pay-course' data-id='"+safe(id)+"'>Pay Now on WhatsApp</button>":"")+"</div>";
  else if(isStudent())html+="<div class='panel'><button data-action='open-course' data-id='"+safe(id)+"'>Start Learning</button></div>";
  if(isStaff())html+="<div class='panel'><h3>Course Lesson Management</h3><p class='muted'>Open this section to view all lessons already saved for this course, add new lessons, or manage existing lessons.</p><button data-action='open-course' data-id='"+safe(id)+"'>Manage Lessons →</button><button class='secondary' data-action='back-courses'>Back to Courses and Lessons</button></div>";
  page.innerHTML=html+supportContactPanel(true);
@@ -3770,8 +3801,8 @@ if(!enrollment.exists()||enrollment.data().status!=="active"){
 page.innerHTML=`<div class="panel">
 <h2>${safe(selectedCourse.title)}</h2>
 <p>This is a paid course. One payment gives access to every lesson in this course.</p>
-<p class="muted">Pay securely with PayChangu. Once your payment is confirmed, access to every lesson in this course will be activated automatically.</p>
-<button data-action="pay-course" data-id="${safe(id)}">Pay MK ${safe(Number(selectedCourse.price??0).toLocaleString("en-US"))} with PayChangu</button>
+<p class="muted">Contact us on WhatsApp to arrange payment. Once payment is confirmed, an administrator will activate access to every lesson in this course.</p>
+<button data-action="pay-course" data-id="${safe(id)}">Pay Now on WhatsApp — MK ${safe(Number(selectedCourse.price??0).toLocaleString("en-US"))}</button>
 <button class="secondary" data-action="back-courses">Back to Lessons</button>
 </div>${supportContactPanel(true)}`;
 return;
@@ -4154,7 +4185,7 @@ if(action==="view-media"||action==="open-secure-media"){
   document.body.append(viewer);
   return;
 }
-if(action==="pay-course")await startPayChanguCheckout(id);
+if(action==="pay-course")startWhatsAppCoursePayment(id);
 if(action==="course-details")await renderCourseDetails(id);
 if(action==="open-course")await openCourse(id);
     if(action==="manage-enrollments"&&isAdmin())await manageStudentEnrollments(id);

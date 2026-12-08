@@ -1,6 +1,6 @@
 # Mobile Tech Room — Appwrite lesson upload
 
-This is the source folder for the existing Appwrite Function `secure-lesson-upload`. It must not replace or modify `appwrite-functions/paychangu-payments`.
+This is the source folder for the existing Appwrite Function `secure-lesson-upload`.
 
 ## Function configuration
 
@@ -40,7 +40,7 @@ This function belongs only to the `mobile-tech-room` Firebase project. It does n
 
 ## Important
 
-Deploy this using the existing `secure-lesson-upload` function; do not create a second function. Ensure the server-side Appwrite API key has the `files.read` and `files.write` permissions required for private file retrieval and uploads. The new media path no longer needs `tokens.write`. Do not change the PayChangu function or website upload URL.
+Deploy this using the existing `secure-lesson-upload` function; do not create a second function. Ensure the server-side Appwrite API key has the `files.read` and `files.write` permissions required for private file retrieval and uploads. The new media path no longer needs `tokens.write`. Do not change the website upload URL without coordinating the corresponding app update.
 
 
 ## Secure permanent student deletion
