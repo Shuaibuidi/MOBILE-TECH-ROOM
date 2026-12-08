@@ -3631,7 +3631,7 @@ async function renderAdminNotifications() {
     panel.innerHTML = `
       <div class="notification-heading">
         <div><h3>🔔 Notification Centre</h3><p class="muted">Important activity in Mobile Tech Room</p></div>
-        <span class="notification-count">${unread} unread</span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="notification-count">${unread} unread</span><button type="button" class="secondary" id="mtrTestPushButton">Send Test Push</button></div>
       </div>
       <div class="notification-list">${items.length ? items.slice(0, 20).map(item => {
         const isPayment = item.type === "payment_received";
@@ -3649,6 +3649,26 @@ async function renderAdminNotifications() {
           ${item.read ? "<span class='notification-read-label'>Read</span>" : `<button type="button" class="secondary notification-read-button" data-notification-read="${safe(item.id)}">Mark read</button>`}
         </article>`;
       }).join("") : ""}</div>`;
+    const testPushButton = $("mtrTestPushButton");
+    if (testPushButton) testPushButton.addEventListener("click", async () => {
+      testPushButton.disabled = true;
+      testPushButton.textContent = "Sending...";
+      try {
+        const result = await callPushApi("send-to-user", {
+          recipientUid: currentUser.uid,
+          title: "Mobile Tech Room test",
+          message: "Success! Push notifications are working on this Android device.",
+          type: "test"
+        });
+        if (result.sent > 0) appMessage("Test push sent successfully. Check your notification panel.", "success");
+        else appMessage("No registered device token was found for this account. Reopen the app and try again.", "error");
+      } catch (error) {
+        appMessage("Test push failed: " + error.message, "error");
+      } finally {
+        testPushButton.disabled = false;
+        testPushButton.textContent = "Send Test Push";
+      }
+    });
     panel.querySelectorAll("[data-notification-read]").forEach(button => {
       button.addEventListener("click", async () => {
         button.disabled = true;
