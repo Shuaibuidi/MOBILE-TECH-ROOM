@@ -2085,6 +2085,7 @@ body.support-fullscreen-mode .support-chat-messages{min-height:0!important;}
 <script type="module">
 import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
+import { PushNotifications } from "@capacitor/push-notifications";
 
 import {initializeApp} from
 "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
@@ -2134,6 +2135,48 @@ let users=[];
 
 const $=id=>document.getElementById(id);
 const page=$("page");
+
+const PUSH_API_URL="https://mobile-tech-room.sgp.appwrite.run/";
+let pushListenersReady=false;
+
+async function callPushApi(action,payload={}){
+ if(!currentUser)throw new Error("Please sign in again.");
+ const token=await currentUser.getIdToken();
+ const response=await fetch(PUSH_API_URL,{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({action,...payload})});
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok||result.success===false)throw new Error(result.error||"Push notification request failed.");
+ return result;
+}
+
+async function setupAndroidPushNotifications(){
+ if(!Capacitor.isNativePlatform()||Capacitor.getPlatform()!=="android"||!currentUser||profile?.status!=="approved")return;
+ if(!pushListenersReady){
+  pushListenersReady=true;
+  await PushNotifications.addListener("registration",async token=>{
+   try{
+    localStorage.setItem("mtr_fcm_token",token.value);
+    await callPushApi("register-token",{token:token.value,platform:"android"});
+    console.info("Mobile Tech Room push token registered.");
+   }catch(error){console.warn("Could not register push token:",error);}
+  });
+  await PushNotifications.addListener("registrationError",error=>console.warn("Push registration failed:",error));
+  await PushNotifications.addListener("pushNotificationReceived",notification=>{
+   if(document.visibilityState==="visible"&&notification?.title){
+    appMessage((notification.title||"Mobile Tech Room")+" — "+(notification.body||"You have a new update."),"success");
+   }
+  });
+  await PushNotifications.addListener("pushNotificationActionPerformed",()=>{
+   if(currentUser&&(isAdmin()||isStudent()))showTab("notifications");
+  });
+ }
+ try{
+  let permission=await PushNotifications.checkPermissions();
+  if(permission.receive!=="granted")permission=await PushNotifications.requestPermissions();
+  if(permission.receive!=="granted")return;
+  await PushNotifications.createChannel({id:"mtr_updates",name:"Mobile Tech Room updates",description:"Important account and learning updates",importance:5,sound:"default",vibration:true});
+  await PushNotifications.register();
+ }catch(error){console.warn("Android push notifications are unavailable:",error);}
+}
 
 function safe(value){
 return String(value??"").replace(/[&<>"']/g,c=>({
@@ -2735,6 +2778,14 @@ authMessage("Password reset email sent. Check your inbox.");
 $("logoutButton").onclick=async()=>{
   stopSupportLiveUpdates();
   stopSupportBadgeUpdates();
+  // Remove this device token from the account before switching users.
+  try{
+    const savedPushToken=localStorage.getItem("mtr_fcm_token");
+    if(savedPushToken&&currentUser&&Capacitor.isNativePlatform()){
+      await callPushApi("unregister-token",{token:savedPushToken});
+      localStorage.removeItem("mtr_fcm_token");
+    }
+  }catch(error){console.warn("Could not unregister this device from push notifications:",error);}
   // Clear the old account immediately, before Firebase finishes signing out.
   authStateGeneration++;
   currentUser=null;profile=null;selectedCourse=null;courses=[];users=[];currentTab="dashboard";
@@ -2872,6 +2923,9 @@ page.innerHTML=`<div class="panel">
 $("navigation").innerHTML="";
 return;
 }
+// Register Android push notifications only for approved accounts.
+await setupAndroidPushNotifications();
+if(generation!==authStateGeneration||auth.currentUser?.uid!==user.uid)return;
 if(await enforceRequiredAppUpdate())return;
 buildNavigation();
 await showTab("dashboard");
@@ -3451,11 +3505,14 @@ async function renderQuizResults(id){
 
 async function createStudentNotification(recipientId,title,message,type="info",courseId=""){
   if(!isAdmin()||!recipientId)return;
+  const cleanTitle=String(title||"Mobile Tech Room update").slice(0,120);
+  const cleanMessage=String(message||"").slice(0,1000);
   await addDoc(collection(db,"notifications"),{
-    recipientId,title:String(title||"Mobile Tech Room update").slice(0,120),
-    message:String(message||"").slice(0,1000),type:String(type||"info"),
+    recipientId,title:cleanTitle,message:cleanMessage,type:String(type||"info"),
     courseId:courseId||"",read:false,createdBy:currentUser.uid,createdAt:serverTimestamp()
   });
+  try{await callPushApi("send-to-user",{recipientUid:recipientId,title:cleanTitle,message:cleanMessage,type:String(type||"info"),courseId:courseId||""});}
+  catch(error){console.warn("In-app notification was saved, but push delivery was unavailable:",error);}
 }
 
 async function notifyStudentsOfNewLesson(courseId,lessonTitle){
