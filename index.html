@@ -2077,7 +2077,8 @@ body.support-fullscreen-mode .support-chat-messages{min-height:0!important;}
 {
   "imports": {
     "@capacitor/core": "https://esm.sh/@capacitor/core@7.4.3",
-    "@capacitor/app": "https://esm.sh/@capacitor/app@7.4.3?external=@capacitor/core"
+    "@capacitor/app": "https://esm.sh/@capacitor/app@7.4.3?external=@capacitor/core",
+    "@capacitor/push-notifications": "https://esm.sh/@capacitor/push-notifications@7.4.3?external=@capacitor/core"
   }
 }
 </script>
@@ -2785,7 +2786,11 @@ $("logoutButton").onclick=async()=>{
       await callPushApi("unregister-token",{token:savedPushToken});
       localStorage.removeItem("mtr_fcm_token");
     }
-  }catch(error){console.warn("Could not unregister this device from push notifications:",error);}
+  }catch(error){
+    console.warn("Could not unregister this device from push notifications:",error);
+    appMessage("Please check your internet connection and try logging out again. This device must be safely unregistered first.","error");
+    return;
+  }
   // Clear the old account immediately, before Firebase finishes signing out.
   authStateGeneration++;
   currentUser=null;profile=null;selectedCourse=null;courses=[];users=[];currentTab="dashboard";
