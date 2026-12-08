@@ -9,9 +9,6 @@ const config: CapacitorConfig = {
     cleartext: false,
     allowNavigation: [
       'shuaibuidi.github.io',
-      '*.paychangu.com',
-      'api.paychangu.com',
-      'starter-function-52z5.sgp.appwrite.run',
       'starter-function-9cke.sgp.appwrite.run',
       'shuaibuidi.github.io',
       '*.firebaseapp.com',
