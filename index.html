@@ -2788,7 +2788,7 @@ $("logoutButton").onclick=async()=>{
     }
   }catch(error){
     console.warn("Could not unregister this device from push notifications:",error);
-    appMessage("Please check your internet connection and try logging out again. This device must be safely unregistered first.","error");
+    appMessage("Could not safely unregister this device: "+(error?.message||"Unknown error")+". Please retry. Your account is still signed in.","error");
     return;
   }
   // Clear the old account immediately, before Firebase finishes signing out.
