@@ -2689,6 +2689,7 @@ $("switchText").innerHTML=registerMode?
 'No account? <a href="#" id="switchButton">Register here</a>';
 authMessage("");
 }
+window.__mtrSwitchAuth = switchAuth;
 
 // Delegate the click from the stable container because switchAuth() replaces its link HTML.
 $("switchText").addEventListener("click",e=>{
@@ -4477,6 +4478,16 @@ await changeUser(id,{role:"student",status:"approved"},"Instructor permissions r
 <!-- Emergency login fallback: keeps sign-in usable if the main app module fails to initialize. -->
 <script>
 (() => {
+  const switchContainer = document.getElementById("switchText");
+  if (switchContainer && !switchContainer.dataset.mtrDirectBound) {
+    switchContainer.dataset.mtrDirectBound = "1";
+    switchContainer.addEventListener("click", function(event) {
+      if (!event.target.closest("#switchButton")) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (typeof window.__mtrSwitchAuth === "function") window.__mtrSwitchAuth();
+    }, true);
+  }
   const button = document.getElementById("authButton");
   if (!button) return;
   button.addEventListener("click", async event => {
