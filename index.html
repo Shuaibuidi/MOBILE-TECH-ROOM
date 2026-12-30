@@ -4482,12 +4482,20 @@ await changeUser(id,{role:"student",status:"approved"},"Instructor permissions r
   if (switchContainer && !switchContainer.dataset.mtrDirectBound) {
     switchContainer.dataset.mtrDirectBound = "1";
     switchContainer.addEventListener("click", function(event) {
-      if (!event.target.closest("#switchButton")) return;
-      // Let the main module handle the link if it has not finished initializing.
-      if (typeof window.__mtrSwitchAuth !== "function") return;
+      const link = event.target && event.target.closest ? event.target.closest("#switchButton") : null;
+      if (!link) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      window.__mtrSwitchAuth();
+      if (typeof window.__mtrSwitchAuth === "function") { window.__mtrSwitchAuth(); return; }
+      window.__mtrFallbackRegisterMode = !window.__mtrFallbackRegisterMode;
+      const registering = window.__mtrFallbackRegisterMode;
+      document.getElementById("registerFields")?.classList.toggle("hidden", !registering);
+      document.getElementById("authTitle").textContent = registering ? "Create Student Account" : "Student Login";
+      document.getElementById("authDescription").textContent = registering ? "Register to request access to Mobile Tech Room." : "Sign in to your learning account.";
+      document.getElementById("authButton").textContent = registering ? "Register Account" : "Login";
+      document.getElementById("forgotButton")?.classList.toggle("hidden", registering);
+      switchContainer.innerHTML = registering ? 'Already registered? <a href="#" id="switchButton">Login here</a>' : 'No account? <a href="#" id="switchButton">Register here</a>';
+      const message = document.getElementById("message"); if (message) message.textContent = "";
     }, true);
   }
   const button = document.getElementById("authButton");
@@ -4500,42 +4508,46 @@ await changeUser(id,{role:"student",status:"approved"},"Instructor permissions r
     event.stopImmediatePropagation();
     const email = document.getElementById("email")?.value.trim();
     const password = document.getElementById("password")?.value || "";
+    const registering = !!window.__mtrFallbackRegisterMode;
+    const name = document.getElementById("registerName")?.value.trim() || "";
+    const phone = document.getElementById("registerPhone")?.value.trim() || "";
     const message = document.getElementById("message");
     const say = value => { if (message) message.textContent = value; };
     if (!email || !password) { say("Enter your email and password."); return; }
-    button.disabled = true;
-    say("Connecting securely to sign in...");
+    if (password.length < 6) { say("Password must have at least 6 characters."); return; }
+    if (registering && !name) { say("Enter your full name."); return; }
+    if (registering && !phone) { say("Enter your WhatsApp or phone number."); return; }
+    button.disabled = true; say(registering ? "Creating your student account..." : "Connecting securely to sign in...");
     try {
-      const [appSdk, authSdk] = await Promise.all([
+      const [appSdk, authSdk, dbSdk] = await Promise.all([
         import("https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js"),
-        import("https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js")
+        import("https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js"),
+        import("https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js")
       ]);
-      const config = {
-        apiKey:"AIzaSyAFP-RfZWPKPcHU9NqtTzX1b8HvVVzkb3Y",
-        authDomain:"mobile-tech-room.firebaseapp.com",
-        projectId:"mobile-tech-room",
-        storageBucket:"mobile-tech-room.firebasestorage.app",
-        messagingSenderId:"620229324084",
-        appId:"1:620229324084:web:6bbd02c0c58a2547dfc961",
-        measurementId:"G-WY4T9JMB97"
-      };
+      const config = {apiKey:"AIzaSyAFP-RfZWPKPcHU9NqtTzX1b8HvVVzkb3Y",authDomain:"mobile-tech-room.firebaseapp.com",projectId:"mobile-tech-room",storageBucket:"mobile-tech-room.firebasestorage.app",messagingSenderId:"620229324084",appId:"1:620229324084:web:6bbd02c0c58a2547dfc961",measurementId:"G-WY4T9JMB97"};
       const app = appSdk.getApps().length ? appSdk.getApp() : appSdk.initializeApp(config);
       const auth = authSdk.getAuth(app);
-      await authSdk.signInWithEmailAndPassword(auth, email, password);
-      say("Signed in. Loading your account...");
-      // Reload so the main application can restore the authenticated session.
-      window.location.reload();
-    } catch (error) {
-      const messages = {
-        "auth/invalid-credential":"Incorrect email or password.",
-        "auth/invalid-email":"Invalid email address.",
-        "auth/user-disabled":"This account has been disabled.",
-        "auth/too-many-requests":"Too many attempts. Please try again later."
-      };
-      say(messages[error.code] || ("Login failed: " + (error.message || "Please try again.")));
-    } finally {
-      button.disabled = false;
-    }
+      if (registering) {
+        const cred = await authSdk.createUserWithEmailAndPassword(auth,email,password);
+        await authSdk.updateProfile(cred.user,{displayName:name});
+        const db = dbSdk.getFirestore(app);
+        await dbSdk.setDoc(dbSdk.doc(db,"users",cred.user.uid),{fullName:name,phone,email,role:"student",status:"pending",createdAt:dbSdk.serverTimestamp()});
+        await authSdk.signOut(auth);
+        window.__mtrFallbackRegisterMode=false;
+        say("Registration successful. Your account is waiting for approval.");
+        document.getElementById("registerFields")?.classList.add("hidden");
+        document.getElementById("authTitle").textContent="Student Login";
+        document.getElementById("authDescription").textContent="Sign in to your learning account.";
+        button.textContent="Login"; document.getElementById("forgotButton")?.classList.remove("hidden");
+        const sw=document.getElementById("switchText"); if(sw)sw.innerHTML='No account? <a href="#" id="switchButton">Register here</a>';
+      } else {
+        await authSdk.signInWithEmailAndPassword(auth,email,password);
+        say("Signed in. Loading your account..."); window.location.reload();
+      }
+    } catch(error) {
+      const messages={"auth/invalid-credential":"Incorrect email or password.","auth/email-already-in-use":"This email is already registered.","auth/invalid-email":"Invalid email address.","auth/weak-password":"Password must have at least 6 characters.","auth/user-disabled":"This account has been disabled.","auth/too-many-requests":"Too many attempts. Please try again later.","permission-denied":"Registration is blocked by database permissions. Please contact the administrator."};
+      say(messages[error.code] || ((registering?"Registration failed: ":"Login failed: ")+(error.message||"Please try again.")));
+    } finally { button.disabled=false; }
   }, true);
 })();
 </script>
