@@ -4480,7 +4480,9 @@ await changeUser(id,{role:"student",status:"approved"},"Instructor permissions r
   const button = document.getElementById("authButton");
   if (!button) return;
   button.addEventListener("click", async event => {
-    // Always let this capture-phase fallback handle login taps before the module listener.
+    // The main Firebase module handles both registration and login when it has loaded.
+    // Only use this login-only fallback if the main module failed to initialize.
+    if (window.__mtrAuthReady) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     const email = document.getElementById("email")?.value.trim();
