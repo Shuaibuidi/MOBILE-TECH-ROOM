@@ -4483,9 +4483,11 @@ await changeUser(id,{role:"student",status:"approved"},"Instructor permissions r
     switchContainer.dataset.mtrDirectBound = "1";
     switchContainer.addEventListener("click", function(event) {
       if (!event.target.closest("#switchButton")) return;
+      // Let the main module handle the link if it has not finished initializing.
+      if (typeof window.__mtrSwitchAuth !== "function") return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (typeof window.__mtrSwitchAuth === "function") window.__mtrSwitchAuth();
+      window.__mtrSwitchAuth();
     }, true);
   }
   const button = document.getElementById("authButton");
