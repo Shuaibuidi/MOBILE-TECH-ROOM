@@ -2054,7 +2054,7 @@ body.support-fullscreen-mode .support-chat-messages{min-height:0!important;}
 <input id="password" type="password" placeholder="Password (minimum 6 characters)">
 <button id="authButton" type="button">Login</button>
 <button id="forgotButton" class="secondary">Forgot Password?</button>
-<p class="muted" id="switchText">No account? <a href="#" id="switchButton">Register here</a></p>
+<p class="muted" id="switchText">No account? <a href="?register=1" id="switchButton">Register here</a></p>
 <div id="message"></div>
 </section>
 
@@ -2123,7 +2123,7 @@ const db=getFirestore(app);
 let currentUser=null;
 let profile=null;
 let authStateGeneration=0;
-let registerMode=false;
+let registerMode=new URLSearchParams(window.location.search).get("register")==="1";
 let registrationInProgress=false;
 let currentTab="dashboard";
 let supportReturnTab="dashboard";
@@ -2686,7 +2686,7 @@ $("authButton").textContent=registerMode?"Register Account":"Login";
 $("forgotButton").classList.toggle("hidden",registerMode);
 $("switchText").innerHTML=registerMode?
 'Already registered? <a href="#" id="switchButton">Login here</a>':
-'No account? <a href="#" id="switchButton">Register here</a>';
+'No account? <a href="?register=1" id="switchButton">Register here</a>';
 authMessage("");
 }
 window.__mtrSwitchAuth = switchAuth;
@@ -4494,7 +4494,7 @@ await changeUser(id,{role:"student",status:"approved"},"Instructor permissions r
       document.getElementById("authDescription").textContent = registering ? "Register to request access to Mobile Tech Room." : "Sign in to your learning account.";
       document.getElementById("authButton").textContent = registering ? "Register Account" : "Login";
       document.getElementById("forgotButton")?.classList.toggle("hidden", registering);
-      switchContainer.innerHTML = registering ? 'Already registered? <a href="#" id="switchButton">Login here</a>' : 'No account? <a href="#" id="switchButton">Register here</a>';
+      switchContainer.innerHTML = registering ? 'Already registered? <a href="#" id="switchButton">Login here</a>' : 'No account? <a href="?register=1" id="switchButton">Register here</a>';
       const message = document.getElementById("message"); if (message) message.textContent = "";
     }, true);
   }
@@ -4539,7 +4539,7 @@ await changeUser(id,{role:"student",status:"approved"},"Instructor permissions r
         document.getElementById("authTitle").textContent="Student Login";
         document.getElementById("authDescription").textContent="Sign in to your learning account.";
         button.textContent="Login"; document.getElementById("forgotButton")?.classList.remove("hidden");
-        const sw=document.getElementById("switchText"); if(sw)sw.innerHTML='No account? <a href="#" id="switchButton">Register here</a>';
+        const sw=document.getElementById("switchText"); if(sw)sw.innerHTML='No account? <a href="?register=1" id="switchButton">Register here</a>';
       } else {
         await authSdk.signInWithEmailAndPassword(auth,email,password);
         say("Signed in. Loading your account..."); window.location.reload();
